@@ -5,7 +5,7 @@
 <link rel="manifest" href="/manifest.webmanifest"><link rel="icon" href="/icon.svg">
 <link rel="apple-touch-icon" href="/icon.svg"><meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<script src="/config.js?v=20261228-push9"></script>
+<script src="/config.js?v=20261228-signup10"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <style>
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -148,7 +148,7 @@ section.tab{display:none}section.tab.on{display:block;animation:fade .22s ease}
       <button type="button" class="eye" onclick="togglePassword('pass',this)" aria-label="Mostrar senha" aria-pressed="false" title="Mostrar senha">👁️</button>
     </div>
     <input id="inviteCode" placeholder="Código convite da família (opcional)" autocomplete="off" autocapitalize="characters" spellcheck="false" style="text-transform:uppercase">
-    <p class="sub" style="margin:0">Foi convidado? Cole o código: ao criar a conta e confirmar o e-mail, você entra direto na família.</p>
+    <p class="sub" style="margin:0">Foi convidado? Preencha nome, e-mail, crie uma senha e confira o código: ao criar a conta e confirmar o e-mail, você entra direto na família.</p>
     <button class="wide" onclick="login()">Entrar</button>
     <button class="wide sec" onclick="signup()">Criar conta — 15 dias grátis</button>
     <button type="button" class="linklike" onclick="forgotPassword()">Esqueci minha senha</button>
@@ -564,10 +564,10 @@ function showRecovery(){
   $("newPass").focus();
 }
 async function forgotPassword(){
-  const email = $("email").value.trim();
-  if (!email) { alert("Digite seu e-mail no campo acima e toque em Esqueci minha senha."); $("email").focus(); return; }
+  const email = $("email").value.trim().toLowerCase();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { alert("Digite seu e-mail no campo acima e toque em Esqueci minha senha."); $("email").focus(); return; }
   const {error} = await sb.auth.resetPasswordForEmail(email, {redirectTo: APP_URL});
-  alert(error ? error.message :
+  alert(error ? authErrorPt(error) :
     "Se esse e-mail tiver conta, enviamos um link para criar uma nova senha. Confira sua caixa de entrada e o spam.");
 }
 async function saveNewPassword(){
@@ -589,25 +589,50 @@ async function cancelRecovery(){
 }
 sb.auth.onAuthStateChange(event => { if (event === "PASSWORD_RECOVERY") showRecovery(); });
 
-async function signup(){
+function authErrorPt(error){
+  const m = String(error?.message || error || "");
+  if (/anonymous/i.test(m)) return "Preencha seu e-mail e crie uma senha para se cadastrar pelo convite.";
+  if (/invalid login credentials/i.test(m)) return "E-mail ou senha incorretos. Se ainda não tem conta, toque em Criar conta.";
+  if (/already registered|already exists/i.test(m)) return "Esse e-mail já tem conta. Toque em Entrar com sua senha.";
+  if (/password.*(least|6|short)/i.test(m)) return "A senha precisa ter pelo menos 6 caracteres.";
+  if (/valid email|invalid email/i.test(m)) return "Confira o e-mail digitado.";
+  if (/email not confirmed/i.test(m)) return "Confirme seu e-mail pelo link que enviamos e depois toque em Entrar.";
+  return m;
+}
+// Sem e-mail/senha o Supabase tenta cadastro anônimo (desativado) — validar antes.
+function authFields(criandoConta){
   const nome = $("myName").value.trim();
+  const email = $("email").value.trim().toLowerCase();
+  const password = $("pass").value;
+  if (criandoConta && !nome) { alert("Digite seu nome para a família saber quem é você."); $("myName").focus(); return null; }
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { alert("Digite um e-mail válido para " + (criandoConta ? "criar sua conta." : "entrar.")); $("email").focus(); return null; }
+  if (!password || (criandoConta && password.length < 6)) { alert(criandoConta ? "Crie uma senha com pelo menos 6 caracteres." : "Digite sua senha."); $("pass").focus(); return null; }
+  return {nome, email, password};
+}
+async function signup(){
+  const campos = authFields(true);
+  if (!campos) return;
   const invite = rememberInvite($("inviteCode").value);
-  localStorage.setItem("familia_nome", nome);
+  localStorage.setItem("familia_nome", campos.nome);
   const {data, error} = await sb.auth.signUp({
-    email:$("email").value.trim(), password:$("pass").value,
-    options:{emailRedirectTo:APP_URL, data:{display_name:nome, invite_code:invite}}
+    email:campos.email, password:campos.password,
+    options:{emailRedirectTo:APP_URL, data:{display_name:campos.nome, invite_code:invite}}
   });
-  if (error) return alert(error.message);
+  if (error) return alert(authErrorPt(error));
+  if (data.user && Array.isArray(data.user.identities) && data.user.identities.length === 0)
+    return alert("Esse e-mail já tem conta. Toque em Entrar com sua senha — o código convite continua guardado.");
   if (data.session) { await init(); return; }
   alert(invite
     ? "Conta criada! Confirme o e-mail e entre — você cai direto na família do convite ✅"
     : "Conta criada! Confirme o e-mail e entre.");
 }
 async function login(){
-  localStorage.setItem("familia_nome", $("myName").value.trim());
+  const campos = authFields(false);
+  if (!campos) return;
+  localStorage.setItem("familia_nome", campos.nome);
   rememberInvite($("inviteCode").value);
-  const {error} = await sb.auth.signInWithPassword({email:$("email").value.trim(), password:$("pass").value});
-  if (error) alert(error.message); else init();
+  const {error} = await sb.auth.signInWithPassword({email:campos.email, password:campos.password});
+  if (error) alert(authErrorPt(error)); else init();
 }
 async function init(){
   if (recoveryMode) { showRecovery(); return; }
@@ -715,7 +740,7 @@ async function installApp(){
   await deferredInstall.userChoice.catch(() => {});
   deferredInstall = null; $("btnInstall").style.display = "none";
 }
-if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js?v=20261228-push9", {updateViaCache:"none"}).then(r => r.update()).catch(() => {});
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js?v=20261228-signup10", {updateViaCache:"none"}).then(r => r.update()).catch(() => {});
 async function joinFamily(){
   const code = normalizeInvite($("code").value);
   if (!code) return alert("Digite o código convite.");
