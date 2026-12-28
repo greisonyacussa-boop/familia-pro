@@ -9,12 +9,17 @@
 // Gerar o par: página /gerar-vapid do próprio app (roda no navegador, nada é enviado).
 //
 // Modos (POST):
-//   {action:"config"}     -> {configured, publicKey, version} (sem login)
+//   {action:"config"}     -> {configured + aliases, publicKey + aliases, version} (sem login)
 //   GET ?action=config    -> idem (teste rápido no navegador p/ conferir deploy)
 //   {action:"send", test:true, user_id} (sem family_id) -> teste p/ o próprio usuário
 //   {action:"send", message_id, family_id, user_id} -> push p/ os OUTROS membros
 //   Aliases aceitos: {action:"test"} e {action:"message", message_id} (app antigo).
 //
+// v14 (28/12): config devolve TODOS os aliases de configured/publicKey
+//   (configured/vapidConfigured/vapidPublicConfigured/configurado e
+//   publicKey/vapidPublicKey/public_key/applicationServerKey) e o app
+//   aceita todos — servidor no ar mandava só vapidConfigured e o app
+//   recusava com "HTTP 200 sem configuração".
 // v13 (28/12): app manda todos os aliases (householdId/familyId/group_id,
 //   targetUserIds/user_ids, testSelf/test, messageId/message_id) em toda
 //   chamada — servidor divergente exigia householdId/targetUserIds/testSelf
@@ -53,7 +58,7 @@ import { createClient } from "jsr:@supabase/supabase-js@2";
 // @ts-ignore: pacote npm sem tipos no Deno
 import webpush from "npm:web-push@3.6.7";
 
-const VERSION = "familia-pro-push-v13";
+const VERSION = "familia-pro-push-v14";
 
 const cors = {
   "access-control-allow-origin": "*",
@@ -175,10 +180,22 @@ Deno.serve(async (req) => {
   // Config é público (chave pública VAPID não é segredo) e NÃO exige login:
   // se falhar aqui, o problema é deploy/secret, não sessão do usuário.
   if (action === "config") {
+    const chave = configured ? VAPID_PUBLIC : "";
     return json({
       ok: true,
       configured,
-      publicKey: configured ? VAPID_PUBLIC : "",
+      vapidConfigured: configured,
+      vapidPublicConfigured: configured,
+      vapidPrivateConfigured: configured,
+      vapid_configured: configured,
+      isConfigured: configured,
+      configurado: configured,
+      publicKey: chave,
+      vapidPublicKey: chave,
+      vapid_public_key: chave,
+      public_key: chave,
+      vapidKey: chave,
+      applicationServerKey: chave,
       publicKeyFingerprint: await fingerprintPublica(),
       keySource: "env",
       ...(configured ? {} : { error: configErro || "vapid_not_configured" }),
