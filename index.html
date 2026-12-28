@@ -5,7 +5,7 @@
 <link rel="manifest" href="/manifest.webmanifest"><link rel="icon" href="/icon.svg">
 <link rel="apple-touch-icon" href="/icon.svg"><meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<script src="/config.js?v=20261228-push15"></script>
+<script src="/config.js?v=20261228-push16"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <style>
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -448,7 +448,7 @@ async function callPush(action, extra={}, _retry){
     group_id: fid, groupId: fid,
     testSelf: ehTestePush, test_self: ehTestePush,
     messageId: extra.message_id || null};
-  const qs = new URLSearchParams({action, v:"14", _:String(Date.now())});
+  const qs = new URLSearchParams({action, v:"16", _:String(Date.now())});
   if (extra.message_id) { qs.set("message_id", extra.message_id); qs.set("messageId", extra.message_id); }
   if (fid) qs.set("householdId", fid);
   if (ehTestePush) qs.set("testSelf", "true");
@@ -518,18 +518,23 @@ async function subscribePush(manual, renovar){
   // Upsert direto falhava em silêncio se o endpoint já era de outro usuário
   // (RLS): dizia "ativados" mas o teste voltava no_subscriptions.
   const reg1 = await callPush("register", {user_id:me?.id, user_ids:me?.id?[me.id]:[], subscription:j, endpoint:j.endpoint, p256dh:j.keys?.p256dh, auth:j.keys?.auth, user_agent:navigator.userAgent.slice(0,300)});
-  if (reg1.error || !reg1.data?.registered) {
-    // Servidor antigo sem register: tenta direto + verificação real.
-    const {error} = await sb.from("push_subscriptions").upsert({
-      user_id: me.id, endpoint: j.endpoint,
-      p256dh: j.keys.p256dh, auth: j.keys.auth,
-      user_agent: navigator.userAgent.slice(0, 300), updated_at: new Date().toISOString()
-    }, {onConflict: "endpoint"});
-    const {data:mine} = await sb.from("push_subscriptions").select("id").eq("user_id", me.id).eq("endpoint", j.endpoint);
-    if (error || !mine?.length) {
-      if (manual) alert("Não consegui cadastrar este aparelho: " + (reg1.data?.error || error?.message || "inscrição não salvou") + " (HTTP " + reg1.status + ((reg1.data?.version || reg1.data?.versao) ? ", " + (reg1.data.version || reg1.data.versao) : ", sem version") + "). Manda esse print pro suporte.");
-      return false;
-    }
+  // v16: NÃO confiar no "registered" do servidor — ativar dizia ok e o
+  // teste voltava "nenhum aparelho inscrito" (register não salvava o
+  // endpoint, ou salvava sem household_id e o teste filtrava por ele).
+  // Grava DIRETO também (com family_id/household_id) e só diz ativado
+  // depois de reler a própria linha pelo endpoint.
+  const rowBase = {user_id: me.id, endpoint: j.endpoint,
+    p256dh: j.keys.p256dh, auth: j.keys.auth,
+    user_agent: navigator.userAgent.slice(0, 300), updated_at: new Date().toISOString()};
+  let direto = await sb.from("push_subscriptions").upsert(
+    {...rowBase, family_id: family?.id || null, household_id: family?.id || null},
+    {onConflict: "endpoint"});
+  if (direto.error && /family_id|household_id|column/i.test(direto.error.message || ""))
+    direto = await sb.from("push_subscriptions").upsert(rowBase, {onConflict: "endpoint"});
+  const {data:mine} = await sb.from("push_subscriptions").select("id").eq("user_id", me.id).eq("endpoint", j.endpoint);
+  if (!mine?.length) {
+    if (manual) alert("Não consegui cadastrar este aparelho: " + (direto.error?.message || reg1.data?.error || "inscrição não salvou") + " (register HTTP " + reg1.status + ((reg1.data?.version || reg1.data?.versao) ? ", " + (reg1.data.version || reg1.data.versao) : ", sem version") + "). Manda esse print pro suporte.");
+    return false;
   }
   const b = $("btnAlerts"); if (b) b.textContent = "🔔 Alertas ativados neste aparelho ✅";
   return true;
@@ -548,7 +553,13 @@ async function testPush(){
   // v8: manda a subscription junto — servidor grava antes de enviar.
   let subscription = null;
   try { const reg = await navigator.serviceWorker.ready; const s = await reg.pushManager.getSubscription(); subscription = s ? s.toJSON() : null; } catch {}
-  const {data, error, status} = await callPush("send", {test:true, user_id:me?.id, user_ids:me?.id?[me.id]:[], endpoint:subscription?.endpoint || "", subscription, user_agent:navigator.userAgent.slice(0,300), title:"Família Pro 🔔", body:"Alerta de teste: chegou com o app fechado ✅"});
+  let {data, error, status} = await callPush("send", {test:true, user_id:me?.id, user_ids:me?.id?[me.id]:[], endpoint:subscription?.endpoint || "", subscription, user_agent:navigator.userAgent.slice(0,300), title:"Família Pro 🔔", body:"Alerta de teste: chegou com o app fechado ✅"});
+  // v16: servidor disse "nenhum aparelho" mesmo após ativar: recadastra
+  // (gravação direta conferida no subscribePush) e tenta o teste 1 vez mais.
+  if ((error || !data?.ok) && /nenhum aparelho|no_subscription/i.test(data?.error || error?.message || "")) {
+    if (await subscribePush(true, brave))
+      ({data, error, status} = await callPush("send", {test:true, user_id:me?.id, user_ids:me?.id?[me.id]:[], endpoint:subscription?.endpoint || "", subscription, user_agent:navigator.userAgent.slice(0,300), title:"Família Pro 🔔", body:"Alerta de teste: chegou com o app fechado ✅"}));
+  }
   if (error || !data?.ok) return alert("Teste não enviado: HTTP " + status + " " + (data?.error || error?.message || "") + ((data?.version || data?.versao) ? " (" + (data.version || data.versao) + ")" : "") + (brave ? "\n\n" + AVISO_BRAVE : ""));
   alert("Teste entregue ao serviço push DESTE aparelho 📲 Feche o app: chega em segundos." + (brave ? "\n\nSe não aparecer no Brave: " + AVISO_BRAVE : ""));
 }
@@ -838,7 +849,7 @@ async function installApp(){
   await deferredInstall.userChoice.catch(() => {});
   deferredInstall = null; $("btnInstall").style.display = "none";
 }
-if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js?v=20261228-push15", {updateViaCache:"none"}).then(r => r.update()).catch(() => {});
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js?v=20261228-push16", {updateViaCache:"none"}).then(r => r.update()).catch(() => {});
 async function joinFamily(){
   const code = normalizeInvite($("code").value);
   if (!code) return alert("Digite o código convite.");

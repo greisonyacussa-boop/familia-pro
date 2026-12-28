@@ -15,6 +15,12 @@
 //   {action:"send", message_id, family_id, user_id} -> push p/ os OUTROS membros
 //   Aliases aceitos: {action:"test"} e {action:"message", message_id} (app antigo).
 //
+// v16 (28/12): ativar dizia ok e o teste voltava "nenhum aparelho
+//   inscrito" — register não salvava o endpoint (ou salvava sem
+//   household_id e o teste filtrava por ele). Register/teste agora
+//   RELÊEM a linha pelo endpoint+user_id e só respondem ok se ela
+//   existir; o app também grava direto com family_id/household_id e
+//   confere antes de dizer "ativados".
 // v15 (28/12): servidor no ar consultava push_subscriptions.household_id
 //   (coluna inexistente = HTTP 500 no teste). Repo nunca usa household_id;
 //   register/teste gravam household_id/family_id quando a coluna existe e
@@ -63,7 +69,7 @@ import { createClient } from "jsr:@supabase/supabase-js@2";
 // @ts-ignore: pacote npm sem tipos no Deno
 import webpush from "npm:web-push@3.6.7";
 
-const VERSION = "familia-pro-push-v15";
+const VERSION = "familia-pro-push-v16";
 
 const cors = {
   "access-control-allow-origin": "*",
@@ -174,11 +180,18 @@ async function enviarPara(
 // se o SQL v15 ainda não rodou, repete sem elas (nunca 500 por coluna).
 async function gravarInscricao(sb: ReturnType<typeof createClient>, row: Record<string, unknown>, fid: string) {
   const comFamilia = fid ? { ...row, household_id: fid, family_id: fid } : row;
-  let r = await sb.from("push_subscriptions").upsert(comFamilia, { onConflict: "endpoint" }).select("id,user_id");
+  let r = await sb.from("push_subscriptions").upsert(comFamilia, { onConflict: "endpoint" }).select("id,user_id,endpoint");
   if (r.error && /household_id|family_id|column/i.test(r.error.message || "")) {
-    r = await sb.from("push_subscriptions").upsert(row, { onConflict: "endpoint" }).select("id,user_id");
+    r = await sb.from("push_subscriptions").upsert(row, { onConflict: "endpoint" }).select("id,user_id,endpoint");
   }
-  return r;
+  if (r.error) return { data: r.data, error: r.error, verified: false };
+  // v16: relê pelo endpoint+user_id — upsert sem erro mas sem linha
+  // (RLS/conflito escondido) NÃO é sucesso.
+  const { data: relida, error: relidaErr } = await sb.from("push_subscriptions")
+    .select("id,user_id,endpoint")
+    .eq("endpoint", String(row.endpoint)).eq("user_id", String(row.user_id));
+  if (relidaErr) return { data: r.data, error: relidaErr, verified: false };
+  return { data: relida, error: null, verified: !!relida?.length };
 }
 
 Deno.serve(async (req) => {
@@ -271,15 +284,17 @@ Deno.serve(async (req) => {
     const auth = String(sub.keys?.auth || body.auth || "");
     if (!endpoint || !p256dh || !auth) return json({ ok:false, error:"subscription_incompleta" }, 400);
     const fidReg = String(body.householdId || body.household_id || body.family_id || body.familyId || "");
-    const { data, error } = await gravarInscricao(sb, {
+    const { data, error, verified } = await gravarInscricao(sb, {
       user_id: user.id, endpoint, p256dh, auth,
       user_agent: String(body.user_agent || "").slice(0,300),
       updated_at: new Date().toISOString(),
     }, fidReg);
-    if (error) return json({ ok:false, error:"register_falhou: " + error.message }, 500);
+    if (error) return json({ ok:false, registered:false, error:"register_falhou: " + error.message }, 500);
+    if (!verified) return json({ ok:false, registered:false, endpoint_saved:false,
+      error:"register_nao_salvou_endpoint" }, 500);
     const { count } = await sb.from("push_subscriptions")
       .select("id", { count:"exact", head:true }).eq("user_id", user.id);
-    return json({ ok:true, registered:true, subscriptions: count ?? data?.length ?? 0 });
+    return json({ ok:true, registered:true, endpoint_saved:true, subscriptions: count ?? data?.length ?? 0 });
   }
 
   const messageIdEarly = String(body.message_id || body.messageId || url.searchParams.get("message_id") || url.searchParams.get("messageId") || "");
@@ -301,12 +316,16 @@ Deno.serve(async (req) => {
     const subBody = (body.subscription || {}) as Record<string, any>;
     if (subBody.endpoint && subBody.keys?.p256dh && subBody.keys?.auth) {
       const fidTeste = String(body.householdId || body.household_id || body.family_id || body.familyId || "");
-      await gravarInscricao(sb, {
+      const grav = await gravarInscricao(sb, {
         user_id: user.id, endpoint: String(subBody.endpoint),
         p256dh: String(subBody.keys.p256dh), auth: String(subBody.keys.auth),
         user_agent: String(body.user_agent || "").slice(0, 300),
         updated_at: new Date().toISOString(),
       }, fidTeste);
+      // v16: erro ao gravar no self-heal não pode virar "nenhum aparelho".
+      if (grav.error) return json({ ok:false, error:"teste_register_falhou: " + grav.error.message }, 500);
+      if (!grav.verified) return json({ ok:false, endpoint_saved:false,
+        error:"teste_register_nao_salvou_endpoint" }, 500);
     }
     // v11: se o app mandou o endpoint atual, testa SÓ ele.
     const endpointAtual = String(subBody.endpoint || body.endpoint || "");
@@ -315,7 +334,13 @@ Deno.serve(async (req) => {
     if (endpointAtual) q = q.eq("endpoint", endpointAtual);
     const { data: subs, error: subsErr } = await q;
     if (subsErr) return json({ ok: false, error: "subs_query_falhou: " + subsErr.message }, 500);
-    if (!subs?.length) return json({ ok: false, error: "no_subscription", subscriptions: 0 }, 404);
+    if (!subs?.length) {
+      const { count: totalUser } = await sb.from("push_subscriptions")
+        .select("id", { count: "exact", head: true }).eq("user_id", user.id);
+      return json({ ok: false, error: "no_subscription", subscriptions: 0,
+        subscriptions_total_user: totalUser ?? 0,
+        endpoint_recebido: !!endpointAtual }, 404);
+    }
     const r = await enviarPara(sb, subs as Sub[], {
       title: "Família Pro 🔔",
       body: "Alerta de teste: chegou com o app fechado ✅",
