@@ -1,5 +1,5 @@
 # Família Pro
-Calendário da família + lista de compras em tempo real. Trial 15 dias, R$ 14,90/mês (checkout Cakto a criar).
+Calendário da família + lista de compras em tempo real + documentos, localização voluntária, gastos, tarefas e refeições (aba Mais). Trial 15 dias, R$ 14,90/mês (checkout Cakto a criar).
 
 ## Lista de compras
 - Cada item tem status **🛒 Falta / ✅ Comprado / ❌ Não achei**, com resumo de contadores no topo.
@@ -17,3 +17,11 @@ Calendário da família + lista de compras em tempo real. Trial 15 dias, R$ 14,9
 O `schema.sql` é reexecutável: rodar de novo aplica status/quem marcou/mensagens sem apagar dados.
 
 Validação: sintaxe JS conferida (`node --check` ok); não rodou visual/Supabase real (sem repo/projeto ainda).
+
+## Aba Mais (28/12)
+- **Documentos**: pastas Família/Privado/Casa/Esportes/Férias/Finanças/Trabalho, guarda título+link+observação.
+- **Localização**: compartilhamento voluntário (botão compartilhar/parar), lista de quem compartilhou com link para o mapa; sem rastreio contínuo.
+- **Gastos**: saldo do mês, receitas/despesas, orçamento mensal com barra de uso, lançamentos por categoria.
+- **Tarefas**: por categoria, responsável e prazo, pendentes/feitas. Lista de compras também ganhou categorias agrupadas.
+- **Refeições**: semana (seg–dom), café/almoço/lanche/jantar, ingredientes enviados para a lista de compras.
+- Antes do SQL novo o app continua abrindo; os módulos novos pedem rodar `supabase/melhoria-28dez.sql` no SQL Editor.

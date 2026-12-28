@@ -82,8 +82,32 @@ button.st.on-nao_achei{background:#ef4444;color:#fff}
 .codebox b{font-size:24px;letter-spacing:.18em}
 .codebox small{display:block;opacity:.8;letter-spacing:0}
 /* abas */
+.chips{display:flex;gap:7px;overflow-x:auto;padding:2px 0 10px;scrollbar-width:none}
+.chips::-webkit-scrollbar{display:none}
+.chip{flex:0 0 auto;padding:10px 14px;border-radius:999px;background:#efeafd;color:#4c1d95;box-shadow:none;font-size:14px}
+.chip.on{background:linear-gradient(135deg,#38bdf8,#7c3aed);color:#fff}
+.panel{display:none}.panel.on{display:block;animation:fade .22s ease}
+.folders{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:10px 0}
+.folder{border:1.5px solid var(--line);background:#fff;border-radius:18px;padding:14px 6px;text-align:center;cursor:pointer}
+.folder .fi{font-size:30px}.folder b{display:block;font-size:13.5px;margin-top:4px}.folder small{color:var(--mut);font-size:11.5px}
+.folder.on{border-color:var(--vio);box-shadow:0 0 0 3px #7c3aed22}
+.mini{display:flex;gap:10px;align-items:center;padding:12px;border:1.5px solid var(--line);border-radius:16px;margin:8px 0;background:#fff}
+.mini .grow{flex:1;min-width:0}.mini b{display:block}.mini small{color:var(--mut)}
+.mini a{color:var(--vio);font-weight:700;text-decoration:none;word-break:break-all}
+button.del{background:#fef2f2;color:#b91c1c;box-shadow:none;padding:9px 11px;font-size:13px}
+button.small{padding:9px 12px;font-size:13px}
+.bar{height:12px;border-radius:99px;background:#ece9f7;overflow:hidden;margin:8px 0}
+.bar i{display:block;height:100%;background:linear-gradient(90deg,#22c55e,#f59e0b);border-radius:99px}
+.balance{background:linear-gradient(135deg,#2563eb,#1d4ed8);color:#fff;border-radius:20px;padding:18px}
+.balance b{font-size:32px;display:block}.balance small{opacity:.88}
+.cathead{font-weight:800;margin:16px 2px 4px;color:#4c1d95}
+.taskdone b{text-decoration:line-through;opacity:.55}
+.mealday{border-left:5px solid var(--vio);padding:4px 0 4px 12px;margin:12px 0}
+.mealday>b{text-transform:capitalize}
+.moregrid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.moregrid button{padding:16px 10px;font-size:15px}
 nav.tabs{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(10px + env(safe-area-inset-bottom));width:min(680px,calc(100% - 20px));
-display:grid;grid-template-columns:repeat(4,1fr);gap:4px;background:rgba(20,14,52,.92);backdrop-filter:blur(14px);border:1px solid #ffffff2a;border-radius:22px;padding:7px;box-shadow:0 20px 44px #0009;z-index:50}
+display:grid;grid-template-columns:repeat(5,1fr);gap:4px;background:rgba(20,14,52,.92);backdrop-filter:blur(14px);border:1px solid #ffffff2a;border-radius:22px;padding:7px;box-shadow:0 20px 44px #0009;z-index:50}
 nav.tabs button{background:transparent;color:#cfc9ee;box-shadow:none;padding:9px 2px;border-radius:16px;font-size:12.5px;display:grid;gap:1px;place-items:center}
 nav.tabs button .ic{font-size:20px;line-height:1}
 nav.tabs button.on{background:linear-gradient(135deg,#38bdf8,#7c3aed);color:#fff}
@@ -121,6 +145,15 @@ section.tab{display:none}section.tab.on{display:block;animation:fade .22s ease}
     <div class="card"><h3>📅 Eventos de hoje</h3><div id="evHoje"></div>
       <button class="wide sec" style="margin-top:10px" onclick="goTab('cal')">Ver calendário</button></div>
     <div class="card"><h3>🔔 Últimos alertas</h3><div id="msgHoje"></div></div>
+    <div class="card"><h3>✨ Mais da família</h3><p class="sub" id="maisResumo">Documentos, localização, gastos, tarefas e refeições.</p>
+      <div class="moregrid">
+        <button class="sec" onclick="goMais('docs')">📁 Documentos</button>
+        <button class="sec" onclick="goMais('local')">📍 Localização</button>
+        <button class="sec" onclick="goMais('gastos')">💰 Gastos</button>
+        <button class="sec" onclick="goMais('tarefas')">✅ Tarefas</button>
+        <button class="sec" onclick="goMais('refeicoes')">🍽️ Refeições</button>
+        <button class="sec" onclick="goTab('familia')">👨‍👩‍👧 Família</button>
+      </div></div>
   </section>
 
   <section class="tab" id="tab-cal">
@@ -144,6 +177,7 @@ section.tab{display:none}section.tab.on{display:block;animation:fade .22s ease}
       <div class="resumo" id="resumo"></div>
       <div class="stack">
         <div class="row"><input id="item" placeholder="Item (ex.: Leite)"><input id="qty" placeholder="Qtd" style="flex:0 0 92px"></div>
+        <select id="itemCat"><option>Outros</option><option>Frutas e verduras</option><option>Laticínios</option><option>Padaria</option><option>Carnes</option><option>Bebidas</option><option>Limpeza</option><option>Higiene</option></select>
         <button class="wide" onclick="addItem()">Adicionar item</button>
       </div>
       <ul id="items"></ul></div>
@@ -158,6 +192,92 @@ section.tab{display:none}section.tab.on{display:block;animation:fade .22s ease}
         </div>
       </div>
       <div id="messages" style="margin-top:10px"></div></div>
+  </section>
+
+
+  <section class="tab" id="tab-mais">
+    <div class="chips" id="maisChips">
+      <button class="chip on" data-panel="docs" onclick="goMais('docs')">📁 Documentos</button>
+      <button class="chip" data-panel="local" onclick="goMais('local')">📍 Localização</button>
+      <button class="chip" data-panel="gastos" onclick="goMais('gastos')">💰 Gastos</button>
+      <button class="chip" data-panel="tarefas" onclick="goMais('tarefas')">✅ Tarefas</button>
+      <button class="chip" data-panel="refeicoes" onclick="goMais('refeicoes')">🍽️ Refeições</button>
+    </div>
+
+    <div class="panel on" id="panel-docs">
+      <div class="card"><h3>📁 Documentos importantes à mão</h3>
+        <p class="sub">Guarde o link do documento (Drive, foto, PDF) na pasta certa: escolar, médico, viagem e casa.</p>
+        <div class="folders" id="folders"></div>
+        <div id="docsList"></div></div>
+      <div class="card"><h3>➕ Adicionar documento</h3><div class="stack">
+        <input id="docTitle" placeholder="Nome (ex.: Carteira de vacinação)">
+        <select id="docFolder"><option>Família</option><option>Privado</option><option>Casa</option><option>Esportes</option><option>Férias</option><option>Finanças</option><option>Trabalho</option></select>
+        <input id="docUrl" placeholder="Link do documento (https://...)" inputmode="url">
+        <input id="docNotes" placeholder="Observação (opcional)">
+        <button class="wide" onclick="addDoc()">Guardar documento</button>
+      </div></div>
+    </div>
+
+    <div class="panel" id="panel-local">
+      <div class="card"><h3>📍 Saiba que chegaram bem</h3>
+        <p class="sub">Compartilhamento <b>voluntário</b>: só aparece quem tocar em compartilhar, e dá para parar quando quiser. Sem rastreio escondido.</p>
+        <div class="stack">
+          <input id="locLabel" placeholder="Onde você está? (ex.: Cheguei em casa / no mercado)">
+          <button class="wide" onclick="shareLocation()">📍 Compartilhar minha localização agora</button>
+          <button class="ghost wide" onclick="stopLocation()">Parar de compartilhar</button>
+        </div>
+        <div id="locList" style="margin-top:10px"></div></div>
+    </div>
+
+    <div class="panel" id="panel-gastos">
+      <div class="card"><h3>💰 Controle os gastos da família</h3>
+        <div class="balance"><small>Saldo do mês</small><b id="saldoMes">R$ 0,00</b><small id="saldoDetalhe"></small></div>
+        <p class="sub" id="orcInfo" style="margin-top:12px"></p>
+        <div class="bar"><i id="orcBar" style="width:0%"></i></div>
+        <div class="row"><input id="budget" type="number" step="0.01" min="0" placeholder="Orçamento do mês (R$)"><button class="sec shrink" onclick="saveBudget()">Salvar</button></div>
+      </div>
+      <div class="card"><h3>➕ Lançar gasto ou receita</h3><div class="stack">
+        <div class="row">
+          <select id="expKind"><option value="despesa">💸 Despesa</option><option value="receita">💵 Receita</option></select>
+          <input id="expAmount" type="number" step="0.01" min="0" placeholder="Valor (R$)">
+        </div>
+        <input id="expTitle" placeholder="Descrição (ex.: Aluguel, Mercado, Salário)">
+        <div class="row">
+          <select id="expCat"><option>Moradia</option><option>Mercado</option><option>Transporte</option><option>Saúde</option><option>Escola</option><option>Lazer</option><option>Roupas</option><option>Salário</option><option>Outros</option></select>
+          <input id="expDate" type="date">
+        </div>
+        <button class="wide" onclick="addExpense()">Lançar</button>
+      </div><div id="expList" style="margin-top:10px"></div></div>
+    </div>
+
+    <div class="panel" id="panel-tarefas">
+      <div class="card"><h3>✅ Do caos às listas</h3>
+        <p class="sub">Atribua tarefas por categoria e acompanhe o progresso da família.</p>
+        <div class="resumo" id="taskResumo"></div>
+        <div class="stack">
+          <input id="taskTitle" placeholder="Tarefa (ex.: Levar o lixo, pagar a luz)">
+          <div class="row">
+            <select id="taskCat"><option>Casa</option><option>Escola</option><option>Mercado</option><option>Trabalho</option><option>Saúde</option><option>Outros</option></select>
+            <input id="taskWho" placeholder="Responsável">
+          </div>
+          <input id="taskDue" type="date">
+          <button class="wide" onclick="addTask()">Adicionar tarefa</button>
+        </div>
+        <div id="taskList" style="margin-top:8px"></div></div>
+    </div>
+
+    <div class="panel" id="panel-refeicoes">
+      <div class="card"><h3>🍽️ Jantar? Já está planeado.</h3>
+        <p class="sub">Uma semana de refeições — e os ingredientes vão direto para a lista de compras.</p>
+        <div class="stack">
+          <div class="row"><input id="mealDate" type="date">
+            <select id="mealSlot"><option value="Café da manhã">☕ Café da manhã</option><option value="Almoço">🍛 Almoço</option><option value="Lanche">🍎 Lanche</option><option value="Jantar">🍽️ Jantar</option></select></div>
+          <input id="mealTitle" placeholder="Refeição (ex.: Espaguete à bolonhesa)">
+          <input id="mealIng" placeholder="Ingredientes p/ lista, separados por vírgula (opcional)">
+          <button class="wide" onclick="addMeal()">Planejar refeição</button>
+        </div>
+        <div id="mealWeek" style="margin-top:8px"></div></div>
+    </div>
   </section>
 
   <section class="tab" id="tab-familia">
@@ -179,6 +299,7 @@ section.tab{display:none}section.tab.on{display:block;animation:fade .22s ease}
     <button class="on" data-tab="hoje" onclick="goTab('hoje')"><span class="ic">🏠</span>Hoje</button>
     <button data-tab="cal" onclick="goTab('cal')"><span class="ic">📅</span>Calendário</button>
     <button data-tab="lista" onclick="goTab('lista')"><span class="ic">🛒</span>Lista</button>
+    <button data-tab="mais" onclick="goTab('mais')"><span class="ic">✨</span>Mais</button>
     <button data-tab="familia" onclick="goTab('familia')"><span class="ic">👨‍👩‍👧</span>Família</button>
   </nav>
 </div>
@@ -189,8 +310,10 @@ section.tab{display:none}section.tab.on{display:block;animation:fade .22s ease}
 const SUPABASE_URL = window.SUPABASE_URL || "https://zcrzliodqslloqfvfitw.supabase.co";
 const SUPABASE_ANON = window.SUPABASE_ANON || "sb_publishable_80I0IyIDYupon8cWX7mctA_HSZJIhPO";
 const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON);
-let family = null, me = null, channel = null;
+let family = null, me = null, channel = null, channel2 = null;
 let itemsCache = [], eventsCache = [], membersCache = [], msgsCache = [];
+let docsCache = [], locCache = [], expCache = [], tasksCache = [], mealsCache = [];
+let docFolderSel = "Todas";
 let calCursor = new Date(); calCursor.setDate(1);
 let selectedDay = new Date();
 
@@ -206,6 +329,11 @@ const STATUS = {
 const sameDay = (a,b) => a.getFullYear()===b.getFullYear() && a.getMonth()===b.getMonth() && a.getDate()===b.getDate();
 const memberName = uid => membersCache.find(m=>m.user_id===uid)?.display_name || null;
 
+function goMais(p){
+  goTab("mais");
+  document.querySelectorAll(".panel").forEach(s=>s.classList.toggle("on", s.id==="panel-"+p));
+  document.querySelectorAll("#maisChips .chip").forEach(b=>b.classList.toggle("on", b.dataset.panel===p));
+}
 function goTab(t){
   document.querySelectorAll("section.tab").forEach(s=>s.classList.toggle("on", s.id==="tab-"+t));
   document.querySelectorAll("nav.tabs button").forEach(b=>b.classList.toggle("on", b.dataset.tab===t));
@@ -290,6 +418,11 @@ function show(){
       load();
     })
     .subscribe();
+  if (channel2) sb.removeChannel(channel2);
+  channel2 = sb.channel("familia-mais-" + family.id);
+  ["family_documents","family_locations","family_expenses","family_tasks","family_meals"].forEach(t =>
+    channel2.on("postgres_changes", {event:"*", schema:"public", table:t, filter:`family_id=eq.${family.id}`}, load));
+  channel2.subscribe();
 }
 async function load(){
   if (!family) return;
@@ -301,6 +434,15 @@ async function load(){
   ]);
   itemsCache = it.data || []; eventsCache = ev.data || [];
   membersCache = mb.data || []; msgsCache = ms.data || [];
+  const extra = await Promise.all([
+    sb.from("family_documents").select("*").eq("family_id", family.id).order("created_at",{ascending:false}),
+    sb.from("family_locations").select("*").eq("family_id", family.id).eq("sharing", true).order("updated_at",{ascending:false}),
+    sb.from("family_expenses").select("*").eq("family_id", family.id).order("occurred_on",{ascending:false}),
+    sb.from("family_tasks").select("*").eq("family_id", family.id).order("created_at"),
+    sb.from("family_meals").select("*").eq("family_id", family.id).order("meal_date")
+  ]);
+  docsCache = extra[0].data || []; locCache = extra[1].data || []; expCache = extra[2].data || [];
+  tasksCache = extra[3].data || []; mealsCache = extra[4].data || [];
   renderAll();
 }
 function renderMembers(el){
@@ -361,20 +503,26 @@ function renderAll(){
     <div class="meta">${esc(m.author_name || "Família")} • ${new Date(m.created_at).toLocaleString("pt-BR",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"})}</div></div>`;
   $("messages").innerHTML = msgsCache.map(msgHtml).join("") || `<div class="empty">Nenhuma mensagem ainda.</div>`;
   $("msgHoje").innerHTML = msgsCache.slice(0,3).map(msgHtml).join("") || `<div class="empty">Nenhum alerta ainda.</div>`;
-  $("items").innerHTML = itemsCache.map(i => {
+  const itemHtml = i => {
     const st = i.status || (i.done ? "comprado" : "falta");
     const quem = i.marked_by_name
       ? `<div class="quem"><i style="background:${colorOf(i.marked_by||i.marked_by_name)}">${esc(i.marked_by_name.trim()[0]?.toUpperCase()||"?")}</i>${esc(i.marked_by_name)} ${STATUS[st].verbo}${i.marked_at ? " • " + new Date(i.marked_at).toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit"}) : ""}</div>` : "";
     const botoes = Object.keys(STATUS).map(s =>
       `<button class="st ${st === s ? "on-" + s : ""}" onclick="setStatus('${i.id}','${s}')">${STATUS[s].label}</button>`).join("");
     return `<li class="item ${st}"><span class="nome">${esc(i.name)}${i.qty ? " · " + esc(i.qty) : ""}</span><div class="sts">${botoes}</div>${quem}</li>`;
-  }).join("") || `<li class="empty">Nenhum item ainda. Adicione o primeiro ☝️</li>`;
+  };
+  const cats = [...new Set(itemsCache.map(i => i.category || "Outros"))];
+  $("items").innerHTML = itemsCache.length
+    ? cats.map(c => `<li class="cathead">${esc(c)}</li>` + itemsCache.filter(i => (i.category || "Outros") === c).map(itemHtml).join("")).join("")
+    : `<li class="empty">Nenhum item ainda. Adicione o primeiro ☝️</li>`;
   renderCalendar();
+  renderExtras();
 }
 async function addItem(){
   if (!family) return alert("Crie ou entre numa família primeiro (aba Família).");
   if (!$("item").value.trim()) return;
-  const {error} = await sb.from("shopping_items").insert({family_id:family.id, name:$("item").value.trim(), qty:$("qty").value, status:"falta", created_by:me.id});
+  let {error} = await sb.from("shopping_items").insert({family_id:family.id, name:$("item").value.trim(), qty:$("qty").value, category:$("itemCat").value, status:"falta", created_by:me.id});
+  if (error) ({error} = await sb.from("shopping_items").insert({family_id:family.id, name:$("item").value.trim(), qty:$("qty").value, status:"falta", created_by:me.id}));
   if (error) return alert(error.message);
   $("item").value = ""; $("qty").value = ""; load();
 }
@@ -405,8 +553,168 @@ async function addEvent(){
   selectedDay = new Date($("evDate").value); calCursor = new Date(selectedDay.getFullYear(), selectedDay.getMonth(), 1);
   $("evTitle").value = ""; $("evDate").value = ""; load();
 }
+
+const money = v => Number(v||0).toLocaleString("pt-BR",{style:"currency",currency:"BRL"});
+const needFamily = () => { if (!family) { alert("Crie ou entre numa família primeiro (aba Família)."); return true; } return false; };
+const sqlHint = e => alert(e.message + "\n\nSe for a primeira vez, rode o SQL novo no Supabase (SQL Editor > Run).");
+const FOLDERS = [["Todas","📂"],["Família","❤️"],["Privado","🔒"],["Casa","🏠"],["Esportes","🏀"],["Férias","🌴"],["Finanças","💰"],["Trabalho","💼"]];
+function pickFolder(f){ docFolderSel = f; renderExtras(); }
+function renderExtras(){
+  // Documentos
+  $("folders").innerHTML = FOLDERS.map(([nome,ic]) => {
+    const n = nome==="Todas" ? docsCache.length : docsCache.filter(d=>d.folder===nome).length;
+    return `<div class="folder ${docFolderSel===nome?"on":""}" onclick="pickFolder('${nome}')"><div class="fi">${ic}</div><b>${nome}</b><small>${n} arquivo${n===1?"":"s"}</small></div>`;
+  }).join("");
+  const docs = docFolderSel==="Todas" ? docsCache : docsCache.filter(d=>d.folder===docFolderSel);
+  $("docsList").innerHTML = docs.map(d => `<div class="mini"><div style="font-size:24px">📄</div><div class="grow"><b>${esc(d.title)}</b>
+    <small>${esc(d.folder)}${d.notes?" • "+esc(d.notes):""}</small><br><a href="${esc(d.url)}" target="_blank" rel="noopener">Abrir documento ↗</a></div>
+    <button class="del" onclick="delRow('family_documents','${d.id}')">Excluir</button></div>`).join("")
+    || `<div class="empty">Nenhum documento nesta pasta ainda.</div>`;
+  // Localização
+  $("locList").innerHTML = locCache.map(l => `<div class="mini">
+    <div class="avatar" style="width:44px;height:44px;font-size:17px;background:${colorOf(l.user_id)}">${esc((l.display_name||"?").trim()[0]?.toUpperCase()||"?")}</div>
+    <div class="grow"><b>${esc(l.display_name||"Família")}</b><small>${esc(l.label||"Compartilhou a localização")} • ${new Date(l.updated_at).toLocaleString("pt-BR",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"})}</small><br>
+    <a href="https://www.google.com/maps?q=${l.lat},${l.lng}" target="_blank" rel="noopener">Abrir no mapa 📍</a></div></div>`).join("")
+    || `<div class="empty">Ninguém compartilhando agora. Toque no botão quando chegar bem 🙏</div>`;
+  // Gastos (mês atual)
+  const now = new Date(), ym = now.toISOString().slice(0,7);
+  const doMes = expCache.filter(e => String(e.occurred_on).slice(0,7) === ym);
+  const receitas = doMes.filter(e=>e.kind==="receita").reduce((a,e)=>a+Number(e.amount),0);
+  const despesas = doMes.filter(e=>e.kind==="despesa").reduce((a,e)=>a+Number(e.amount),0);
+  $("saldoMes").textContent = money(receitas - despesas);
+  $("saldoDetalhe").textContent = `Receitas ${money(receitas)} • Despesas ${money(despesas)}`;
+  const orc = Number(family?.monthly_budget || 0);
+  $("orcInfo").textContent = orc > 0
+    ? `Orçamento: ${money(Math.max(orc-despesas,0))} restantes de ${money(orc)} (${Math.min(100,Math.round(despesas/orc*100))}% usado)`
+    : "Defina um orçamento mensal para acompanhar o limite.";
+  $("orcBar").style.width = orc > 0 ? Math.min(100, despesas/orc*100) + "%" : "0%";
+  if (orc > 0 && !$("budget").value) $("budget").value = orc;
+  $("expList").innerHTML = expCache.slice(0,30).map(e => `<div class="mini"><div style="font-size:22px">${e.kind==="receita"?"💵":"💸"}</div>
+    <div class="grow"><b>${esc(e.title)}</b><small>${esc(e.category||"Outros")} • ${new Date(e.occurred_on+"T12:00").toLocaleDateString("pt-BR")}${e.author_name?" • "+esc(e.author_name):""}</small></div>
+    <b style="color:${e.kind==="receita"?"#16a34a":"#b91c1c"}">${e.kind==="receita"?"+":"−"} ${money(e.amount)}</b>
+    <button class="del" onclick="delRow('family_expenses','${e.id}')">✕</button></div>`).join("")
+    || `<div class="empty">Nenhum lançamento ainda.</div>`;
+  // Tarefas
+  const pend = tasksCache.filter(t=>!t.done).length, feitas = tasksCache.length - pend;
+  $("taskResumo").innerHTML = `<span>⏳ Pendentes: ${pend}</span><span>✅ Feitas: ${feitas}</span>`;
+  const tcats = [...new Set(tasksCache.map(t=>t.category||"Outros"))];
+  $("taskList").innerHTML = tasksCache.length ? tcats.map(c =>
+    `<div class="cathead">${esc(c)}</div>` + tasksCache.filter(t=>(t.category||"Outros")===c).map(t =>
+      `<div class="mini ${t.done?"taskdone":""}"><button class="small ${t.done?"":"sec"}" onclick="toggleTask('${t.id}',${!t.done})">${t.done?"✅":"⬜"}</button>
+       <div class="grow"><b>${esc(t.title)}</b><small>${t.assignee_name?"👤 "+esc(t.assignee_name):""}${t.due_date?" • 📅 "+new Date(t.due_date+"T12:00").toLocaleDateString("pt-BR"):""}</small></div>
+       <button class="del" onclick="delRow('family_tasks','${t.id}')">✕</button></div>`).join("")).join("")
+    : `<div class="empty">Nenhuma tarefa ainda.</div>`;
+  // Refeições da semana (segunda a domingo)
+  const seg = new Date(now); seg.setDate(now.getDate() - ((now.getDay()+6)%7)); seg.setHours(0,0,0,0);
+  let weekHtml = "";
+  for (let i=0;i<7;i++){
+    const d = new Date(seg); d.setDate(seg.getDate()+i);
+    const iso = d.toISOString().slice(0,10);
+    const doDia = mealsCache.filter(m=>String(m.meal_date).slice(0,10)===iso);
+    weekHtml += `<div class="mealday"><b>${d.toLocaleDateString("pt-BR",{weekday:"long",day:"2-digit",month:"short"})}</b>` +
+      (doDia.map(m=>`<div class="mini"><div class="grow"><b>${esc(m.slot)}: ${esc(m.title)}</b>
+        <small>${m.ingredients?"🧺 "+esc(m.ingredients):""}</small></div>
+        ${m.ingredients?`<button class="sec small" onclick="mealToList('${m.id}')">🛒 Lista</button>`:""}
+        <button class="del" onclick="delRow('family_meals','${m.id}')">✕</button></div>`).join("")
+        || `<div class="empty" style="text-align:left;padding:6px 0">Sem refeição planeada</div>`) + `</div>`;
+  }
+  $("mealWeek").innerHTML = weekHtml;
+  if (!$("mealDate").value) $("mealDate").value = now.toISOString().slice(0,10);
+  if (!$("expDate").value) $("expDate").value = now.toISOString().slice(0,10);
+  // Resumo na Hoje
+  $("maisResumo").textContent = `💰 Saldo do mês ${money(receitas-despesas)} • ✅ ${pend} tarefa(s) pendente(s) • 📁 ${docsCache.length} documento(s) • 📍 ${locCache.length} compartilhando`;
+}
+async function delRow(table, id){
+  if (!confirm("Excluir este item?")) return;
+  const {error} = await sb.from(table).delete().eq("id", id);
+  if (error) return sqlHint(error);
+  load();
+}
+async function addDoc(){
+  if (needFamily()) return;
+  const url = $("docUrl").value.trim();
+  if (!$("docTitle").value.trim() || !/^https?:\/\//i.test(url)) return alert("Preencha nome e link válido (https://...).");
+  const {error} = await sb.from("family_documents").insert({family_id:family.id, folder:$("docFolder").value,
+    title:$("docTitle").value.trim(), url, notes:$("docNotes").value.trim() || null, created_by:me.id});
+  if (error) return sqlHint(error);
+  $("docTitle").value=""; $("docUrl").value=""; $("docNotes").value=""; docFolderSel=$("docFolder").value; load();
+}
+function shareLocation(){
+  if (needFamily()) return;
+  if (!navigator.geolocation) return alert("Este aparelho não suporta localização.");
+  navigator.geolocation.getCurrentPosition(async pos => {
+    const {error} = await sb.from("family_locations").upsert({family_id:family.id, user_id:me.id,
+      display_name:myDisplayName(), label:$("locLabel").value.trim() || "Cheguei bem 🙏",
+      lat:pos.coords.latitude, lng:pos.coords.longitude, sharing:true, updated_at:new Date().toISOString()});
+    if (error) return sqlHint(error);
+    await postMessage(`📍 ${myDisplayName()}: ${$("locLabel").value.trim() || "Cheguei bem 🙏"}`, "alerta");
+    load();
+  }, () => alert("Permissão de localização negada. Ative nas configurações do navegador para compartilhar."),
+  {enableHighAccuracy:true, timeout:15000});
+}
+async function stopLocation(){
+  if (needFamily()) return;
+  const {error} = await sb.from("family_locations").update({sharing:false}).eq("family_id",family.id).eq("user_id",me.id);
+  if (error) return sqlHint(error);
+  showAlert("Você parou de compartilhar a localização.");
+  load();
+}
+async function saveBudget(){
+  if (needFamily()) return;
+  const v = Number($("budget").value);
+  if (!(v >= 0)) return alert("Informe o orçamento.");
+  const {error} = await sb.from("families").update({monthly_budget:v}).eq("id", family.id);
+  if (error) return sqlHint(error);
+  family.monthly_budget = v; renderExtras();
+}
+async function addExpense(){
+  if (needFamily()) return;
+  const amount = Number($("expAmount").value);
+  if (!$("expTitle").value.trim() || !(amount > 0)) return alert("Preencha descrição e valor.");
+  const {error} = await sb.from("family_expenses").insert({family_id:family.id, kind:$("expKind").value,
+    title:$("expTitle").value.trim(), category:$("expCat").value, amount,
+    occurred_on:$("expDate").value || new Date().toISOString().slice(0,10),
+    created_by:me.id, author_name:myDisplayName()});
+  if (error) return sqlHint(error);
+  $("expTitle").value=""; $("expAmount").value=""; load();
+}
+async function addTask(){
+  if (needFamily()) return;
+  if (!$("taskTitle").value.trim()) return;
+  const {error} = await sb.from("family_tasks").insert({family_id:family.id, title:$("taskTitle").value.trim(),
+    category:$("taskCat").value, assignee_name:$("taskWho").value.trim() || null,
+    due_date:$("taskDue").value || null, created_by:me.id});
+  if (error) return sqlHint(error);
+  $("taskTitle").value=""; $("taskWho").value=""; $("taskDue").value=""; load();
+}
+async function toggleTask(id, done){
+  const {error} = await sb.from("family_tasks").update({done}).eq("id", id);
+  if (error) return sqlHint(error);
+  load();
+}
+async function addMeal(){
+  if (needFamily()) return;
+  if (!$("mealTitle").value.trim() || !$("mealDate").value) return alert("Preencha data e refeição.");
+  const {error} = await sb.from("family_meals").insert({family_id:family.id, meal_date:$("mealDate").value,
+    slot:$("mealSlot").value, title:$("mealTitle").value.trim(),
+    ingredients:$("mealIng").value.trim() || null, created_by:me.id});
+  if (error) return sqlHint(error);
+  $("mealTitle").value=""; $("mealIng").value=""; load();
+}
+async function mealToList(id){
+  const m = mealsCache.find(x=>x.id===id);
+  if (!m?.ingredients) return;
+  const itens = m.ingredients.split(",").map(x=>x.trim()).filter(Boolean);
+  for (const nome of itens){
+    let {error} = await sb.from("shopping_items").insert({family_id:family.id, name:nome, category:"Outros", status:"falta", created_by:me.id});
+    if (error) await sb.from("shopping_items").insert({family_id:family.id, name:nome, status:"falta", created_by:me.id});
+  }
+  showAlert(`${itens.length} ingrediente(s) foram para a lista de compras 🛒`);
+  load();
+}
 $("msgBody")?.addEventListener("keydown", e => { if (e.key === "Enter") sendMessage(); });
 $("item")?.addEventListener("keydown", e => { if (e.key === "Enter") addItem(); });
 renderCalendar();
+renderExtras();
 init();
 </script></body></html>
