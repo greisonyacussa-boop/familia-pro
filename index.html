@@ -318,7 +318,9 @@ section.tab{display:none}section.tab.on{display:block;animation:fade .22s ease}
       <div id="codeBox" style="margin-top:12px"></div></div>
     <div class="card"><h3>Seu perfil</h3><div class="stack">
       <div class="row"><input id="myName2" placeholder="Seu nome (quem marca)"><button class="sec shrink" onclick="saveName()">Salvar</button></div>
-      <button class="ghost wide" onclick="enableAlerts()">🔔 Ativar alertas neste aparelho</button>
+      <button class="ghost wide" id="btnAlerts" onclick="enableAlerts()">🔔 Ativar alertas neste aparelho</button>
+      <button class="ghost wide" onclick="testPush()">📲 Testar alerta com app fechado</button>
+      <p class="sub" style="margin:0">Com os alertas ativados, mensagem e “não achei/comprei” chegam mesmo com o app fechado. No iPhone, instale o app na tela inicial antes de ativar.</p>
     </div></div>
     <div class="card"><h3>Criar ou entrar numa família</h3><div class="stack">
       <div class="row"><input id="famName" placeholder="Nome da família"><button class="shrink" onclick="createFamily()">Criar</button></div>
@@ -388,10 +390,51 @@ async function saveName(){
   if (family && me) await sb.from("family_members").update({display_name:nome}).eq("family_id",family.id).eq("user_id",me.id);
   renderAll();
 }
+const b64urlToBytes = s => {
+  const pad = "=".repeat((4 - s.length % 4) % 4);
+  const raw = atob((s + pad).replace(/-/g, "+").replace(/_/g, "/"));
+  return Uint8Array.from(raw, c => c.charCodeAt(0));
+};
+async function subscribePush(manual){
+  if (!("serviceWorker" in navigator) || !("PushManager" in window) || !("Notification" in window)) {
+    if (manual) alert("Este navegador não suporta alerta com app fechado. No iPhone, instale o app na tela inicial e abra por ele.");
+    return false;
+  }
+  if (Notification.permission !== "granted") return false;
+  const {data:cfg, error:cfgErr} = await sb.functions.invoke("send-push", {body:{action:"config"}});
+  if (cfgErr || !cfg?.configured) {
+    if (manual) alert("Alertas ainda não configurados no servidor (falta deploy/chaves VAPID). Avise o suporte.");
+    return false;
+  }
+  const reg = await navigator.serviceWorker.ready;
+  let sub = await reg.pushManager.getSubscription();
+  if (!sub) sub = await reg.pushManager.subscribe({
+    userVisibleOnly: true,
+    applicationServerKey: b64urlToBytes(cfg.publicKey)
+  });
+  const j = sub.toJSON();
+  const {error} = await sb.from("push_subscriptions").upsert({
+    user_id: me.id, endpoint: j.endpoint,
+    p256dh: j.keys.p256dh, auth: j.keys.auth,
+    user_agent: navigator.userAgent.slice(0, 300), updated_at: new Date().toISOString()
+  }, {onConflict: "endpoint"});
+  if (error) { if (manual) alert("Não consegui cadastrar este aparelho: " + error.message); return false; }
+  const b = $("btnAlerts"); if (b) b.textContent = "🔔 Alertas ativados neste aparelho ✅";
+  return true;
+}
 async function enableAlerts(){
   if (!("Notification" in window)) return alert("Este navegador não suporta notificações.");
   const p = await Notification.requestPermission();
-  alert(p === "granted" ? "Alertas ativados 🔔" : "Permissão de alerta não concedida.");
+  if (p !== "granted") return alert("Permissão de alerta não concedida. Libere nas configurações do navegador/app.");
+  const ok = await subscribePush(true);
+  if (ok) alert("Alertas ativados 🔔 Agora chegam mesmo com o app fechado.");
+}
+async function testPush(){
+  if (Notification.permission !== "granted") return enableAlerts();
+  if (!await subscribePush(true)) return;
+  const {data, error} = await sb.functions.invoke("send-push", {body:{action:"test"}});
+  if (error || !data?.ok) return alert("Teste não enviado" + (data?.error ? ": " + data.error : ". Confira a configuração do servidor."));
+  alert("Teste enviado 📲 Feche o app: a notificação chega em segundos.");
 }
 function showAlert(texto){
   const el = $("alerta");
@@ -520,6 +563,7 @@ async function init(){
     await saveName();
     show(); goTab("hoje");
   } else { goTab("familia"); renderAll(); }
+  subscribePush(false).catch(() => {}); // mantém o aparelho cadastrado p/ push fechado
 }
 async function createFamily(){
   const nome = $("famName").value || "Minha família";
@@ -743,11 +787,13 @@ async function setStatus(id, status){
 }
 async function postMessage(body, kind = "mensagem", itemId = null){
   if (!family || !body.trim()) return;
-  const {error} = await sb.from("family_messages").insert({
+  const {data:msg, error} = await sb.from("family_messages").insert({
     family_id:family.id, item_id:itemId, user_id:me.id,
     author_name:myDisplayName(), kind, body:body.trim().slice(0,500)
-  });
-  if (error) alert(error.message);
+  }).select("id").single();
+  if (error) { alert(error.message); return; }
+  // Push com app fechado para os outros membros (falha aqui não trava a mensagem).
+  if (msg?.id) sb.functions.invoke("send-push", {body:{message_id:msg.id}}).catch(() => {});
 }
 async function sendMessage(){ await postMessage($("msgBody").value, "mensagem"); $("msgBody").value = ""; load(); }
 async function quickAlert(texto){ await postMessage(texto, "alerta"); load(); }

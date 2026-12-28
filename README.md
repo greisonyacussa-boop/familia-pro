@@ -48,3 +48,16 @@ Validação: sintaxe JS conferida (`node --check` ok); não rodou visual/Supabas
 3. Supabase > Edge Functions: deploy `cakto-webhook` (Verify JWT OFF) + secret `CAKTO_WEBHOOK_SECRET` (valor criado por ele, nunca no chat).
 4. Cakto > Webhooks: URL da função, mesmo segredo, eventos compra aprovada/renovação/cancelamento/reembolso/chargeback.
 5. Compra real de teste com e-mail do dono da família: conferir ativação no app, depois cancelar e conferir somente leitura.
+
+## Push com app fechado (28/12)
+- **Web Push/VAPID igual à MárcIA**: mensagem, alerta rápido e "comprei/não achei" disparam push para os **outros membros** mesmo com o app fechado. Quem enviou não recebe o próprio push. Cada mensagem dispara uma vez (`push_sent_at`); aparelho expirado (404/410) é removido sozinho.
+- **Cliente**: aba Família → **Ativar alertas neste aparelho** (pede permissão, inscreve no PushManager e salva em `push_subscriptions`, RLS só do dono) + **Testar alerta com app fechado**. Aparelho já autorizado é recadastrado sozinho ao entrar. No iPhone precisa instalar o PWA na tela inicial antes.
+- **Servidor**: Edge Function `supabase/functions/send-push` (Verify JWT **ligado**): modos `config` (entrega a chave pública ao app), `test` (push para si) e `{message_id}` (só o autor dispara, para os outros membros).
+- **SQL**: rodar `supabase/push-28dez.sql` (também anexado ao `schema.sql`).
+
+### Ativação push (um passo por vez, sem chave no chat)
+1. Rodar `supabase/push-28dez.sql` no SQL Editor do Supabase Família Pro.
+2. Supabase > Edge Functions: deploy `send-push` com o código de `supabase/functions/send-push/index.ts`, Verify JWT **ligado**.
+3. Abrir https://familia-pro-eight.vercel.app/gerar-vapid → **Gerar chaves** (roda no navegador, nada é enviado; gerar uma vez só).
+4. Supabase > Edge Functions > **Secrets**: colar `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` e `VAPID_SUBJECT` da página geradora. Chave privada nunca no chat/GitHub/print.
+5. No app (cada aparelho/membro): aba Família → **Ativar alertas** → **Testar alerta** → fechar o app e conferir a notificação. Depois mandar mensagem de outra conta e conferir.

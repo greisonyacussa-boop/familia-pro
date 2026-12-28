@@ -2,3 +2,7 @@
 # (a autenticação é o segredo CAKTO_WEBHOOK_SECRET validado na função).
 [functions.cakto-webhook]
 verify_jwt = false
+
+# send-push exige usuário logado (Verify JWT LIGADO, padrão do Supabase).
+[functions.send-push]
+verify_jwt = true

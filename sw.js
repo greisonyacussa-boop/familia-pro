@@ -1,6 +1,6 @@
-// Família Pro — service worker simples (PWA instalável).
+// Família Pro — service worker (PWA instalável + push com app fechado).
 // Não cacheia dados da família: só a casca do app; rede primeiro.
-const CACHE = "familia-pro-v1";
+const CACHE = "familia-pro-v2";
 const SHELL = ["/", "/index.html", "/config.js", "/manifest.webmanifest", "/icon.svg"];
 self.addEventListener("install", e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));
@@ -20,4 +20,32 @@ self.addEventListener("fetch", e => {
       return res;
     }).catch(() => caches.match(e.request).then(r => r || caches.match("/index.html")))
   );
+});
+
+// Push com app fechado: mostra a notificação mesmo sem nenhuma aba aberta.
+self.addEventListener("push", e => {
+  let data = {};
+  try { data = e.data ? e.data.json() : {}; } catch { data = { body: e.data && e.data.text() }; }
+  const title = data.title || "Família Pro 🔔";
+  e.waitUntil(self.registration.showNotification(title, {
+    body: data.body || "Tem novidade na sua família.",
+    icon: "/icon-192.png",
+    badge: "/icon-192.png",
+    tag: data.tag || "familia-pro",
+    data: { url: data.url || "/" },
+    vibrate: [120, 60, 120]
+  }));
+});
+self.addEventListener("notificationclick", e => {
+  e.notification.close();
+  const destino = (e.notification.data && e.notification.data.url) || "/";
+  e.waitUntil(clients.matchAll({ type: "window", includeUncontrolled: true }).then(list => {
+    for (const c of list) {
+      if (new URL(c.url).origin === self.location.origin && "focus" in c) {
+        if ("navigate" in c) c.navigate(destino).catch(() => {});
+        return c.focus();
+      }
+    }
+    return clients.openWindow(destino);
+  }));
 });

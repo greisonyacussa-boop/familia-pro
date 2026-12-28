@@ -1,1 +1,1 @@
-{"cleanUrls":true,"rewrites":[{"destination":"/vendas.html","source":"/vendas"},{"destination":"/termos.html","source":"/termos"},{"destination":"/privacidade.html","source":"/privacidade"}]}
+{"cleanUrls":true,"rewrites":[{"destination":"/vendas.html","source":"/vendas"},{"destination":"/termos.html","source":"/termos"},{"destination":"/privacidade.html","source":"/privacidade"},{"destination":"/gerar-vapid.html","source":"/gerar-vapid"}]}
