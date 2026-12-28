@@ -14,6 +14,7 @@
 //   {action:"test"}       -> push de teste para os aparelhos do próprio usuário
 //   {message_id:"..."}    -> push da mensagem/alerta para os OUTROS membros
 //
+// v4 (28/12): app chama direto com action na URL+corpo (invoke antigo perdia action).
 // v3 (28/12): config antes da autenticação, secrets com trim/validação sem
 // derrubar a função, chaves novas do Supabase (publishable/secret) aceitas,
 // marcador `version` em toda resposta para provar qual código está no ar.
@@ -22,7 +23,7 @@ import { createClient } from "jsr:@supabase/supabase-js@2";
 // @ts-ignore: pacote npm sem tipos no Deno
 import webpush from "npm:web-push@3.6.7";
 
-const VERSION = "familia-pro-push-v3";
+const VERSION = "familia-pro-push-v4";
 
 const cors = {
   "access-control-allow-origin": "*",
@@ -170,7 +171,7 @@ Deno.serve(async (req) => {
     return json({ ok: r.sent > 0, ...r });
   }
 
-  const messageId = String(body.message_id || "");
+  const messageId = String(body.message_id || url.searchParams.get("message_id") || "");
   if (!messageId) return json({ ok: false, error: "action_or_message_id_required" }, 400);
 
   const { data: msg } = await sb.from("family_messages")
