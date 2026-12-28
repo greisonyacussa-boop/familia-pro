@@ -15,6 +15,7 @@
 //   {action:"send", message_id, family_id, user_id} -> push p/ os OUTROS membros
 //   Aliases aceitos: {action:"test"} e {action:"message", message_id} (app antigo).
 //
+// v9 (28/12): config aceita GET e POST; resposta traz version E versao.
 // v8 (28/12): autenticação robusta — valida o token via Auth API com o
 // cliente service_role (auth.getUser(token)), sem depender da anon key nem
 // de verificação manual de JWT (projeto usa chaves novas publishable/secret
@@ -33,7 +34,7 @@ import { createClient } from "jsr:@supabase/supabase-js@2";
 // @ts-ignore: pacote npm sem tipos no Deno
 import webpush from "npm:web-push@3.6.7";
 
-const VERSION = "familia-pro-push-v8";
+const VERSION = "familia-pro-push-v9";
 
 const cors = {
   "access-control-allow-origin": "*",
@@ -42,7 +43,7 @@ const cors = {
   "access-control-allow-methods": "GET, POST, OPTIONS",
 };
 const json = (body: Record<string, unknown>, status = 200) =>
-  new Response(JSON.stringify({ version: VERSION, ...body }), {
+  new Response(JSON.stringify({ version: VERSION, versao: VERSION, ...body }), {
     status,
     headers: { ...cors, "content-type": "application/json" },
   });

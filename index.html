@@ -5,7 +5,7 @@
 <link rel="manifest" href="/manifest.webmanifest"><link rel="icon" href="/icon.svg">
 <link rel="apple-touch-icon" href="/icon.svg"><meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<script src="/config.js?v=20261228-push8"></script>
+<script src="/config.js?v=20261228-push9"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <style>
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -432,16 +432,16 @@ async function callPush(action, extra={}, _retry){
   // (test:true, sem message_id/family_id — teste é p/ si mesmo, sem validar
   // família) e mensagem (message_id). O servidor também
   // aceita os aliases antigos test/message. Extra vai só no corpo (não na URL).
-  const qs = new URLSearchParams({action, v:"8", _:String(Date.now())});
+  const qs = new URLSearchParams({action, v:"9", _:String(Date.now())});
   if (extra.message_id) qs.set("message_id", extra.message_id);
-  const headers = {apikey:SUPABASE_ANON};
-  let opts = {method:"GET", headers, cache:"no-store"};
+  // v9: TUDO via POST (config inclusive) — servidor no ar rejeitava
+  // GET config com 405. Action vai na URL e no corpo.
+  const headers = {apikey:SUPABASE_ANON, "content-type":"application/json"};
   if (action !== "config") {
     const token = await tokenFresco(_retry);
     if (token) headers.authorization = "Bearer " + token;
-    headers["content-type"] = "application/json";
-    opts = {method:"POST", headers, cache:"no-store", body:JSON.stringify({action, ...extra})};
   }
+  const opts = {method:"POST", headers, cache:"no-store", body:JSON.stringify({action, ...extra})};
   try {
     const res = await fetch(SUPABASE_URL + "/functions/v1/send-push?" + qs, opts);
     const data = await res.json().catch(() => null);
@@ -458,7 +458,7 @@ async function subscribePush(manual){
   if (Notification.permission !== "granted") return false;
   const {data:cfg, error:cfgErr, status:cfgStatus} = await callPush("config");
   if (cfgErr || !cfg?.configured || !cfg?.publicKey) {
-    const detalhe = "HTTP " + cfgStatus + " " + (cfg?.error || cfgErr?.message || "sem configuração") + (cfg?.version ? " (" + cfg.version + ")" : " (sem version: função antiga no servidor)");
+    const detalhe = "HTTP " + cfgStatus + " " + (cfg?.error || cfgErr?.message || "sem configuração") + ((cfg?.version || cfg?.versao) ? " (" + (cfg.version || cfg.versao) + ")" : " (sem version: função antiga no servidor)");
     if (manual) alert("Alertas não ativaram: o servidor respondeu " + detalhe + ". Manda esse print pro suporte.");
     return false;
   }
@@ -494,7 +494,7 @@ async function subscribePush(manual){
     }, {onConflict: "endpoint"});
     const {data:mine} = await sb.from("push_subscriptions").select("id").eq("user_id", me.id).eq("endpoint", j.endpoint);
     if (error || !mine?.length) {
-      if (manual) alert("Não consegui cadastrar este aparelho: " + (reg1.data?.error || error?.message || "inscrição não salvou") + " (HTTP " + reg1.status + (reg1.data?.version ? ", " + reg1.data.version : ", sem version") + "). Manda esse print pro suporte.");
+      if (manual) alert("Não consegui cadastrar este aparelho: " + (reg1.data?.error || error?.message || "inscrição não salvou") + " (HTTP " + reg1.status + ((reg1.data?.version || reg1.data?.versao) ? ", " + (reg1.data.version || reg1.data.versao) : ", sem version") + "). Manda esse print pro suporte.");
       return false;
     }
   }
@@ -515,7 +515,7 @@ async function testPush(){
   let subscription = null;
   try { const reg = await navigator.serviceWorker.ready; const s = await reg.pushManager.getSubscription(); subscription = s ? s.toJSON() : null; } catch {}
   const {data, error, status} = await callPush("send", {test:true, user_id:me?.id, subscription, user_agent:navigator.userAgent.slice(0,300), title:"Família Pro 🔔", body:"Alerta de teste: chegou com o app fechado ✅"});
-  if (error || !data?.ok) return alert("Teste não enviado: HTTP " + status + " " + (data?.error || error?.message || "") + (data?.version ? " (" + data.version + ")" : ""));
+  if (error || !data?.ok) return alert("Teste não enviado: HTTP " + status + " " + (data?.error || error?.message || "") + ((data?.version || data?.versao) ? " (" + (data.version || data.versao) + ")" : ""));
   alert("Teste enviado 📲 Feche o app: a notificação chega em segundos.");
 }
 function showAlert(texto){
@@ -715,7 +715,7 @@ async function installApp(){
   await deferredInstall.userChoice.catch(() => {});
   deferredInstall = null; $("btnInstall").style.display = "none";
 }
-if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js?v=20261228-push8", {updateViaCache:"none"}).then(r => r.update()).catch(() => {});
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js?v=20261228-push9", {updateViaCache:"none"}).then(r => r.update()).catch(() => {});
 async function joinFamily(){
   const code = normalizeInvite($("code").value);
   if (!code) return alert("Digite o código convite.");
