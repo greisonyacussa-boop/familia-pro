@@ -5,7 +5,7 @@
 <link rel="manifest" href="/manifest.webmanifest"><link rel="icon" href="/icon.svg">
 <link rel="apple-touch-icon" href="/icon.svg"><meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<script src="/config.js?v=20261228-push10"></script>
+<script src="/config.js?v=20261228-push11"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <style>
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -433,7 +433,7 @@ async function callPush(action, extra={}, _retry){
   // (test:true, sem message_id/family_id — teste é p/ si mesmo, sem validar
   // família) e mensagem (message_id). O servidor também
   // aceita os aliases antigos test/message. Extra vai só no corpo (não na URL).
-  const qs = new URLSearchParams({action, v:"10", _:String(Date.now())});
+  const qs = new URLSearchParams({action, v:"11", _:String(Date.now())});
   if (extra.message_id) qs.set("message_id", extra.message_id);
   // v9: TUDO via POST (config inclusive) — servidor no ar rejeitava
   // GET config com 405. Action vai na URL e no corpo.
@@ -451,7 +451,11 @@ async function callPush(action, extra={}, _retry){
     return {data, status:res.status, error: res.ok ? null : {message:(data?.error || ("HTTP " + res.status))}};
   } catch(e) { return {data:null, status:0, error:{message:String(e?.message || e)}}; }
 }
-async function subscribePush(manual){
+async function ehBrave(){
+  try { return !!(navigator.brave && await navigator.brave.isBrave()); } catch { return false; }
+}
+const AVISO_BRAVE = "No Brave o push vem desligado por padrão: abra brave://settings/privacy, ligue \u201cUse Google services for push messaging\u201d, feche e reabra o Brave, depois ative os alertas de novo. Alternativa mais confiável: abrir no Chrome e instalar o app.";
+async function subscribePush(manual, renovar){
   if (!("serviceWorker" in navigator) || !("PushManager" in window) || !("Notification" in window)) {
     if (manual) alert("Alerta com app fechado ainda não disponível aqui. No iPhone/iPad: abra no Safari, Compartilhar ⬆️ > Adicionar à Tela de Início, abra pelo ícone novo e ative os alertas. No Android: Chrome > ⋮ > Instalar app.");
     return false;
@@ -465,6 +469,9 @@ async function subscribePush(manual){
   }
   const reg = await navigator.serviceWorker.ready;
   let sub = await reg.pushManager.getSubscription();
+  // v11: teste no Brave renova a inscrição (endpoint velho pode aceitar no
+  // servidor e nunca exibir no aparelho).
+  if (renovar && sub) { await sub.unsubscribe().catch(() => {}); sub = null; }
   // Inscrição antiga com outra chave VAPID trava o subscribe: refaz.
   const chaveAtual = sub?.options?.applicationServerKey
     ? btoa(String.fromCharCode(...new Uint8Array(sub.options.applicationServerKey))).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"")
@@ -477,7 +484,7 @@ async function subscribePush(manual){
         applicationServerKey: b64urlToBytes(cfg.publicKey)
       });
     } catch (e) {
-      if (manual) alert("Não consegui inscrever este aparelho nos alertas: " + (e?.message || e));
+      if (manual) alert("Não consegui inscrever este aparelho nos alertas: " + (e?.message || e) + ((await ehBrave()) ? "\n\n" + AVISO_BRAVE : ""));
       return false;
     }
   }
@@ -507,17 +514,18 @@ async function enableAlerts(){
   const p = await Notification.requestPermission();
   if (p !== "granted") return alert("Permissão de alerta não concedida. Libere nas configurações do navegador/app.");
   const ok = await subscribePush(true);
-  if (ok) alert("Alertas ativados 🔔 Agora chegam mesmo com o app fechado.");
+  if (ok) alert("Alertas ativados 🔔 Agora chegam mesmo com o app fechado." + ((await ehBrave()) ? "\n\n⚠️ " + AVISO_BRAVE : ""));
 }
 async function testPush(){
   if (Notification.permission !== "granted") return enableAlerts();
-  if (!await subscribePush(true)) return;
+  const brave = await ehBrave();
+  if (!await subscribePush(true, brave)) return;
   // v8: manda a subscription junto — servidor grava antes de enviar.
   let subscription = null;
   try { const reg = await navigator.serviceWorker.ready; const s = await reg.pushManager.getSubscription(); subscription = s ? s.toJSON() : null; } catch {}
-  const {data, error, status} = await callPush("send", {test:true, user_id:me?.id, subscription, user_agent:navigator.userAgent.slice(0,300), title:"Família Pro 🔔", body:"Alerta de teste: chegou com o app fechado ✅"});
-  if (error || !data?.ok) return alert("Teste não enviado: HTTP " + status + " " + (data?.error || error?.message || "") + ((data?.version || data?.versao) ? " (" + (data.version || data.versao) + ")" : ""));
-  alert("Teste enviado 📲 Feche o app: a notificação chega em segundos.");
+  const {data, error, status} = await callPush("send", {test:true, user_id:me?.id, endpoint:subscription?.endpoint || "", subscription, user_agent:navigator.userAgent.slice(0,300), title:"Família Pro 🔔", body:"Alerta de teste: chegou com o app fechado ✅"});
+  if (error || !data?.ok) return alert("Teste não enviado: HTTP " + status + " " + (data?.error || error?.message || "") + ((data?.version || data?.versao) ? " (" + (data.version || data.versao) + ")" : "") + (brave ? "\n\n" + AVISO_BRAVE : ""));
+  alert("Teste entregue ao serviço push DESTE aparelho 📲 Feche o app: chega em segundos." + (brave ? "\n\nSe não aparecer no Brave: " + AVISO_BRAVE : ""));
 }
 function showAlert(texto){
   const el = $("alerta");
@@ -795,7 +803,7 @@ async function installApp(){
   await deferredInstall.userChoice.catch(() => {});
   deferredInstall = null; $("btnInstall").style.display = "none";
 }
-if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js?v=20261228-push10", {updateViaCache:"none"}).then(r => r.update()).catch(() => {});
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js?v=20261228-push11", {updateViaCache:"none"}).then(r => r.update()).catch(() => {});
 async function joinFamily(){
   const code = normalizeInvite($("code").value);
   if (!code) return alert("Digite o código convite.");

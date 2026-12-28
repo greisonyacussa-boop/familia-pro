@@ -1,7 +1,7 @@
 // Família Pro — service worker (PWA instalável + push com app fechado).
 // Não cacheia dados da família: só a casca do app; rede primeiro.
-const CACHE = "familia-pro-v12-push10";
-const SHELL = ["/", "/index.html", "/config.js?v=20261228-push10", "/manifest.webmanifest", "/icon.svg"];
+const CACHE = "familia-pro-v13-push11";
+const SHELL = ["/", "/index.html", "/config.js?v=20261228-push11", "/manifest.webmanifest", "/icon.svg"];
 self.addEventListener("install", e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));
 });
@@ -32,6 +32,8 @@ self.addEventListener("push", e => {
     icon: "/icon-192.png",
     badge: "/icon-192.png",
     tag: data.tag || "familia-pro",
+    renotify: true,
+    timestamp: Date.now(),
     data: { url: data.url || "/" },
     vibrate: [120, 60, 120]
   }));
@@ -48,4 +50,11 @@ self.addEventListener("notificationclick", e => {
     }
     return clients.openWindow(destino);
   }));
+});
+
+// Inscrição trocou/expirou no navegador: avisa ab abertas p/ recadastrar
+// (sem aba, o próximo abrir do app recadastra sozinho no init/focus).
+self.addEventListener("pushsubscriptionchange", e => {
+  e.waitUntil(clients.matchAll({ type: "window", includeUncontrolled: true })
+    .then(list => list.forEach(c => c.postMessage({ tipo: "push-recadastrar" }))));
 });

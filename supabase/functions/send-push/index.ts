@@ -15,6 +15,9 @@
 //   {action:"send", message_id, family_id, user_id} -> push p/ os OUTROS membros
 //   Aliases aceitos: {action:"test"} e {action:"message", message_id} (app antigo).
 //
+// v11 (28/12): teste vai SÓ p/ o endpoint do aparelho atual (antes ia p/
+//   todas as inscrições do usuário: "enviado" podia ser outro aparelho,
+//   ex. Chrome ok e Brave sem receber). Resposta traz subscriptions=1.
 // v10 (28/12): push entre membros diagnosticável e sem falha silenciosa.
 //   - NÃO marca push_sent_at antes de enviar: só marca se >=1 aparelho
 //     aceitou; sem inscrição/falha total fica pendente p/ nova tentativa.
@@ -43,7 +46,7 @@ import { createClient } from "jsr:@supabase/supabase-js@2";
 // @ts-ignore: pacote npm sem tipos no Deno
 import webpush from "npm:web-push@3.6.7";
 
-const VERSION = "familia-pro-push-v10";
+const VERSION = "familia-pro-push-v11";
 
 const cors = {
   "access-control-allow-origin": "*",
@@ -260,17 +263,21 @@ Deno.serve(async (req) => {
         updated_at: new Date().toISOString(),
       }, { onConflict: "endpoint" });
     }
-    const { data: subs, error: subsErr } = await sb.from("push_subscriptions")
+    // v11: se o app mandou o endpoint atual, testa SÓ ele.
+    const endpointAtual = String(subBody.endpoint || body.endpoint || "");
+    let q = sb.from("push_subscriptions")
       .select("id,endpoint,p256dh,auth").eq("user_id", user.id);
+    if (endpointAtual) q = q.eq("endpoint", endpointAtual);
+    const { data: subs, error: subsErr } = await q;
     if (subsErr) return json({ ok: false, error: "subs_query_falhou: " + subsErr.message }, 500);
-    if (!subs?.length) return json({ ok: false, error: "no_subscription" }, 404);
+    if (!subs?.length) return json({ ok: false, error: "no_subscription", subscriptions: 0 }, 404);
     const r = await enviarPara(sb, subs as Sub[], {
       title: "Família Pro 🔔",
       body: "Alerta de teste: chegou com o app fechado ✅",
       url: "/",
       tag: "familia-teste",
     });
-    return json({ ok: r.sent > 0, ...r });
+    return json({ ok: r.sent > 0, ...r, subscriptions: subs.length, alvo: endpointAtual ? "aparelho_atual" : "todos" });
   }
 
   const messageId = messageIdEarly;
