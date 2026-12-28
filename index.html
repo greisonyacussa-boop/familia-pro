@@ -5,7 +5,7 @@
 <link rel="manifest" href="/manifest.webmanifest"><link rel="icon" href="/icon.svg">
 <link rel="apple-touch-icon" href="/icon.svg"><meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<script src="/config.js?v=20261228-push6"></script>
+<script src="/config.js?v=20261228-push7"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <style>
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -422,7 +422,7 @@ async function callPush(action, extra={}){
   // (test:true, sem message_id/family_id — teste é p/ si mesmo, sem validar
   // família) e mensagem (message_id). O servidor v6 também
   // aceita os aliases antigos test/message. Extra vai só no corpo (não na URL).
-  const qs = new URLSearchParams({action, v:"6", _:String(Date.now())});
+  const qs = new URLSearchParams({action, v:"7", _:String(Date.now())});
   if (extra.message_id) qs.set("message_id", extra.message_id);
   const headers = {apikey:SUPABASE_ANON};
   let opts = {method:"GET", headers, cache:"no-store"};
@@ -469,12 +469,23 @@ async function subscribePush(manual){
     }
   }
   const j = sub.toJSON();
-  const {error} = await sb.from("push_subscriptions").upsert({
-    user_id: me.id, endpoint: j.endpoint,
-    p256dh: j.keys.p256dh, auth: j.keys.auth,
-    user_agent: navigator.userAgent.slice(0, 300), updated_at: new Date().toISOString()
-  }, {onConflict: "endpoint"});
-  if (error) { if (manual) alert("Não consegui cadastrar este aparelho: " + error.message); return false; }
+  // v7: registra pelo servidor (service_role) e CONFERE que salvou.
+  // Upsert direto falhava em silêncio se o endpoint já era de outro usuário
+  // (RLS): dizia "ativados" mas o teste voltava no_subscriptions.
+  const reg1 = await callPush("register", {subscription:j, user_agent:navigator.userAgent.slice(0,300)});
+  if (reg1.error || !reg1.data?.registered) {
+    // Servidor antigo sem register: tenta direto + verificação real.
+    const {error} = await sb.from("push_subscriptions").upsert({
+      user_id: me.id, endpoint: j.endpoint,
+      p256dh: j.keys.p256dh, auth: j.keys.auth,
+      user_agent: navigator.userAgent.slice(0, 300), updated_at: new Date().toISOString()
+    }, {onConflict: "endpoint"});
+    const {data:mine} = await sb.from("push_subscriptions").select("id").eq("user_id", me.id).eq("endpoint", j.endpoint);
+    if (error || !mine?.length) {
+      if (manual) alert("Não consegui cadastrar este aparelho: " + (reg1.data?.error || error?.message || "inscrição não salvou") + " (HTTP " + reg1.status + (reg1.data?.version ? ", " + reg1.data.version : ", sem version") + "). Manda esse print pro suporte.");
+      return false;
+    }
+  }
   const b = $("btnAlerts"); if (b) b.textContent = "🔔 Alertas ativados neste aparelho ✅";
   return true;
 }
@@ -689,7 +700,7 @@ async function installApp(){
   await deferredInstall.userChoice.catch(() => {});
   deferredInstall = null; $("btnInstall").style.display = "none";
 }
-if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js?v=20261228-push6", {updateViaCache:"none"}).then(r => r.update()).catch(() => {});
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js?v=20261228-push7", {updateViaCache:"none"}).then(r => r.update()).catch(() => {});
 async function joinFamily(){
   const code = normalizeInvite($("code").value);
   if (!code) return alert("Digite o código convite.");

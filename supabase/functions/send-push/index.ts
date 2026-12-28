@@ -28,7 +28,7 @@ import { createClient } from "jsr:@supabase/supabase-js@2";
 // @ts-ignore: pacote npm sem tipos no Deno
 import webpush from "npm:web-push@3.6.7";
 
-const VERSION = "familia-pro-push-v6";
+const VERSION = "familia-pro-push-v7";
 
 const cors = {
   "access-control-allow-origin": "*",
@@ -163,11 +163,31 @@ Deno.serve(async (req) => {
   );
   const sb = createClient(env("SUPABASE_URL"), serviceKey);
 
+  // v7: registro da inscrição pelo servidor (service_role). O upsert direto
+  // do app falhava em silêncio quando o endpoint já existia p/ outro usuário
+  // (RLS esconde a linha em conflito): "ativados" mas nada salvo p/ ele.
+  if (action === "register") {
+    const sub = (body.subscription || {}) as Record<string, any>;
+    const endpoint = String(sub.endpoint || body.endpoint || "");
+    const p256dh = String(sub.keys?.p256dh || body.p256dh || "");
+    const auth = String(sub.keys?.auth || body.auth || "");
+    if (!endpoint || !p256dh || !auth) return json({ ok:false, error:"subscription_incompleta" }, 400);
+    const { data, error } = await sb.from("push_subscriptions").upsert({
+      user_id: user.id, endpoint, p256dh, auth,
+      user_agent: String(body.user_agent || "").slice(0,300),
+      updated_at: new Date().toISOString(),
+    }, { onConflict: "endpoint" }).select("id,user_id");
+    if (error) return json({ ok:false, error:"register_falhou: " + error.message }, 500);
+    const { count } = await sb.from("push_subscriptions")
+      .select("id", { count:"exact", head:true }).eq("user_id", user.id);
+    return json({ ok:true, registered:true, subscriptions: count ?? data?.length ?? 0 });
+  }
+
   const messageIdEarly = String(body.message_id || url.searchParams.get("message_id") || "");
   const ehTeste = action === "test" || body.test === true || (action === "send" && !messageIdEarly);
   const ehMensagem = action === "message" || (action === "send" && !!messageIdEarly) || (!action && !!messageIdEarly);
   if (!ehTeste && !ehMensagem) {
-    return json({ ok: false, error: "Ação inválida. Use action=config, action=send, action=test ou action=message." }, 400);
+    return json({ ok: false, error: "Ação inválida. Use action=config, action=register, action=send, action=test ou action=message." }, 400);
   }
   if (ehTeste) {
     // Teste é só para si mesmo e NÃO exige família nem outros membros:
