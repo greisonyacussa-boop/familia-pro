@@ -15,6 +15,9 @@
 //   {action:"send", message_id, family_id, user_id} -> push p/ os OUTROS membros
 //   Aliases aceitos: {action:"test"} e {action:"message", message_id} (app antigo).
 //
+// v12 (28/12): app manda user_id/user_ids em config/register/send (servidor
+//   divergente exigia alvo: 400 "Informe user_id, user_ids, group_id ou
+//   broadcast" até no config). Register valida user_id contra o autenticado.
 // v11 (28/12): teste vai SÓ p/ o endpoint do aparelho atual (antes ia p/
 //   todas as inscrições do usuário: "enviado" podia ser outro aparelho,
 //   ex. Chrome ok e Brave sem receber). Resposta traz subscriptions=1.
@@ -46,7 +49,7 @@ import { createClient } from "jsr:@supabase/supabase-js@2";
 // @ts-ignore: pacote npm sem tipos no Deno
 import webpush from "npm:web-push@3.6.7";
 
-const VERSION = "familia-pro-push-v11";
+const VERSION = "familia-pro-push-v12";
 
 const cors = {
   "access-control-allow-origin": "*",
@@ -222,6 +225,9 @@ Deno.serve(async (req) => {
   // do app falhava em silêncio quando o endpoint já existia p/ outro usuário
   // (RLS esconde a linha em conflito): "ativados" mas nada salvo p/ ele.
   if (action === "register") {
+    if (body.user_id && String(body.user_id) !== user.id) {
+      return json({ ok: false, error: "user_id_mismatch" }, 403);
+    }
     const sub = (body.subscription || {}) as Record<string, any>;
     const endpoint = String(sub.endpoint || body.endpoint || "");
     const p256dh = String(sub.keys?.p256dh || body.p256dh || "");

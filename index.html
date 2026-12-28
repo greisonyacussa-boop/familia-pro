@@ -5,7 +5,7 @@
 <link rel="manifest" href="/manifest.webmanifest"><link rel="icon" href="/icon.svg">
 <link rel="apple-touch-icon" href="/icon.svg"><meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<script src="/config.js?v=20261228-push11"></script>
+<script src="/config.js?v=20261228-push12"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <style>
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -433,15 +433,15 @@ async function callPush(action, extra={}, _retry){
   // (test:true, sem message_id/family_id — teste é p/ si mesmo, sem validar
   // família) e mensagem (message_id). O servidor também
   // aceita os aliases antigos test/message. Extra vai só no corpo (não na URL).
-  const qs = new URLSearchParams({action, v:"11", _:String(Date.now())});
+  const qs = new URLSearchParams({action, v:"12", _:String(Date.now())});
   if (extra.message_id) qs.set("message_id", extra.message_id);
   // v9: TUDO via POST (config inclusive) — servidor no ar rejeitava
   // GET config com 405. Action vai na URL e no corpo.
   const headers = {apikey:SUPABASE_ANON, "content-type":"application/json"};
-  if (action !== "config") {
-    const token = await tokenFresco(_retry);
-    if (token) headers.authorization = "Bearer " + token;
-  }
+  // v12: token também no config (servidor divergente exigia identificar o
+  // usuário até ali); config do repo continua público e ignora o header.
+  const token = await tokenFresco(_retry);
+  if (token) headers.authorization = "Bearer " + token;
   const opts = {method:"POST", headers, cache:"no-store", body:JSON.stringify({action, ...extra})};
   try {
     const res = await fetch(SUPABASE_URL + "/functions/v1/send-push?" + qs, opts);
@@ -461,7 +461,7 @@ async function subscribePush(manual, renovar){
     return false;
   }
   if (Notification.permission !== "granted") return false;
-  const {data:cfg, error:cfgErr, status:cfgStatus} = await callPush("config");
+  const {data:cfg, error:cfgErr, status:cfgStatus} = await callPush("config", {user_id:me?.id, user_ids:me?.id?[me.id]:[]});
   if (cfgErr || !cfg?.configured || !cfg?.publicKey) {
     const detalhe = "HTTP " + cfgStatus + " " + (cfg?.error || cfgErr?.message || "sem configuração") + ((cfg?.version || cfg?.versao) ? " (" + (cfg.version || cfg.versao) + ")" : " (sem version: função antiga no servidor)");
     if (manual) alert("Alertas não ativaram: o servidor respondeu " + detalhe + ". Manda esse print pro suporte.");
@@ -489,10 +489,11 @@ async function subscribePush(manual, renovar){
     }
   }
   const j = sub.toJSON();
-  // v7: registra pelo servidor (service_role) e CONFERE que salvou.
+  // v12: register/config levam user_id+user_ids (servidor no ar exige alvo
+  // e respondia 400 "Informe user_id..." sem eles). v7: registra pelo servidor (service_role) e CONFERE que salvou.
   // Upsert direto falhava em silêncio se o endpoint já era de outro usuário
   // (RLS): dizia "ativados" mas o teste voltava no_subscriptions.
-  const reg1 = await callPush("register", {subscription:j, user_agent:navigator.userAgent.slice(0,300)});
+  const reg1 = await callPush("register", {user_id:me?.id, user_ids:me?.id?[me.id]:[], subscription:j, endpoint:j.endpoint, p256dh:j.keys?.p256dh, auth:j.keys?.auth, user_agent:navigator.userAgent.slice(0,300)});
   if (reg1.error || !reg1.data?.registered) {
     // Servidor antigo sem register: tenta direto + verificação real.
     const {error} = await sb.from("push_subscriptions").upsert({
@@ -523,7 +524,7 @@ async function testPush(){
   // v8: manda a subscription junto — servidor grava antes de enviar.
   let subscription = null;
   try { const reg = await navigator.serviceWorker.ready; const s = await reg.pushManager.getSubscription(); subscription = s ? s.toJSON() : null; } catch {}
-  const {data, error, status} = await callPush("send", {test:true, user_id:me?.id, endpoint:subscription?.endpoint || "", subscription, user_agent:navigator.userAgent.slice(0,300), title:"Família Pro 🔔", body:"Alerta de teste: chegou com o app fechado ✅"});
+  const {data, error, status} = await callPush("send", {test:true, user_id:me?.id, user_ids:me?.id?[me.id]:[], endpoint:subscription?.endpoint || "", subscription, user_agent:navigator.userAgent.slice(0,300), title:"Família Pro 🔔", body:"Alerta de teste: chegou com o app fechado ✅"});
   if (error || !data?.ok) return alert("Teste não enviado: HTTP " + status + " " + (data?.error || error?.message || "") + ((data?.version || data?.versao) ? " (" + (data.version || data.versao) + ")" : "") + (brave ? "\n\n" + AVISO_BRAVE : ""));
   alert("Teste entregue ao serviço push DESTE aparelho 📲 Feche o app: chega em segundos." + (brave ? "\n\nSe não aparecer no Brave: " + AVISO_BRAVE : ""));
 }
@@ -803,7 +804,7 @@ async function installApp(){
   await deferredInstall.userChoice.catch(() => {});
   deferredInstall = null; $("btnInstall").style.display = "none";
 }
-if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js?v=20261228-push11", {updateViaCache:"none"}).then(r => r.update()).catch(() => {});
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js?v=20261228-push12", {updateViaCache:"none"}).then(r => r.update()).catch(() => {});
 async function joinFamily(){
   const code = normalizeInvite($("code").value);
   if (!code) return alert("Digite o código convite.");
@@ -966,7 +967,7 @@ async function postMessage(body, kind = "mensagem", itemId = null){
   // Push com app fechado para os outros membros. v10: aguarda e AVISA se
   // nenhum aparelho recebeu (antes falhava em silêncio e ninguém sabia).
   if (msg?.id) {
-    const r = await callPush("send", {message_id:msg.id, family_id:family.id, user_id:me.id, title:"🔔 Família Pro", body:`${myDisplayName()}: ${body.trim()}`.slice(0,180)});
+    const r = await callPush("send", {message_id:msg.id, family_id:family.id, group_id:family.id, user_id:me.id, user_ids:[me.id], title:"🔔 Família Pro", body:`${myDisplayName()}: ${body.trim()}`.slice(0,180)});
     if (!r.data?.sent && !r.data?.duplicate) {
       const motivo = r.data?.note === "sem_outros_membros"
         ? "ainda não há outro membro na família"
