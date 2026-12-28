@@ -29,6 +29,10 @@ button.sec{background:#efeafd;color:#4c1d95;box-shadow:none}
 button.ghost{background:#f1f0f8;color:var(--ink);box-shadow:none}
 button.wide{width:100%}
 .stack{display:grid;gap:10px}
+.passwrap{position:relative}.passwrap input{padding-right:54px}
+button.eye{position:absolute;right:5px;top:50%;transform:translateY(-50%);background:transparent;box-shadow:none;color:var(--mut);padding:8px 10px;font-size:20px;line-height:1}
+button.eye:active{transform:translateY(-50%) scale(.94)}
+button.linklike{background:transparent;box-shadow:none;color:var(--vio);padding:4px;font-size:14px;text-decoration:underline;text-underline-offset:3px}
 #alerta{display:none;background:linear-gradient(135deg,#7f1d1d,#991b1b);color:#fff;border:1px solid #f87171;padding:14px 16px;border-radius:18px;margin:12px 0;font-weight:600;box-shadow:0 14px 30px #0006}
 /* membros */
 .members{display:flex;gap:14px;overflow-x:auto;padding:6px 2px 2px;scrollbar-width:none}
@@ -126,10 +130,26 @@ section.tab{display:none}section.tab.on{display:block;animation:fade .22s ease}
   <div class="card"><div class="stack">
     <input id="myName" placeholder="Seu nome (ex.: Gleysson)" autocomplete="name">
     <input id="email" placeholder="E-mail" type="email" autocomplete="email">
-    <input id="pass" type="password" placeholder="Senha" autocomplete="current-password">
+    <div class="passwrap">
+      <input id="pass" type="password" placeholder="Senha" autocomplete="current-password">
+      <button type="button" class="eye" onclick="togglePassword('pass',this)" aria-label="Mostrar senha" aria-pressed="false" title="Mostrar senha">👁️</button>
+    </div>
+    <input id="inviteCode" placeholder="Código convite da família (opcional)" autocomplete="off" autocapitalize="characters" spellcheck="false" style="text-transform:uppercase">
+    <p class="sub" style="margin:0">Foi convidado? Cole o código: ao criar a conta e confirmar o e-mail, você entra direto na família.</p>
     <button class="wide" onclick="login()">Entrar</button>
     <button class="wide sec" onclick="signup()">Criar conta — 15 dias grátis</button>
+    <button type="button" class="linklike" onclick="forgotPassword()">Esqueci minha senha</button>
     <p class="sub" style="text-align:center;margin:0">Depois R$ 14,90/mês para a família toda.</p>
+  </div></div>
+  <div class="card" id="recoveryCard" style="display:none"><div class="stack">
+    <h3>🔑 Criar nova senha</h3>
+    <p class="sub" style="margin:0">Digite sua nova senha para concluir a recuperação.</p>
+    <div class="passwrap">
+      <input id="newPass" type="password" placeholder="Nova senha (mín. 6 caracteres)" autocomplete="new-password">
+      <button type="button" class="eye" onclick="togglePassword('newPass',this)" aria-label="Mostrar nova senha" aria-pressed="false" title="Mostrar senha">👁️</button>
+    </div>
+    <button class="wide" onclick="saveNewPassword()">Salvar nova senha e entrar</button>
+    <button type="button" class="linklike" onclick="cancelRecovery()">Cancelar</button>
   </div></div>
 </div>
 
@@ -368,29 +388,119 @@ async function copyCode(){
   catch { alert("Código convite: " + family.invite_code); }
 }
 
+const APP_URL = "https://familia-pro-eight.vercel.app/";
+const normalizeInvite = code => String(code || "").trim().toUpperCase().replace(/\s+/g, "");
+let recoveryMode = new URLSearchParams(location.hash.replace(/^#/, "")).get("type") === "recovery";
+
+function togglePassword(id, btn){
+  const input = $(id);
+  const mostrar = input.type === "password";
+  input.type = mostrar ? "text" : "password";
+  btn.textContent = mostrar ? "🙈" : "👁️";
+  btn.setAttribute("aria-pressed", String(mostrar));
+  btn.setAttribute("aria-label", mostrar ? "Ocultar senha" : "Mostrar senha");
+  btn.title = mostrar ? "Ocultar senha" : "Mostrar senha";
+  input.focus();
+}
+function rememberInvite(code){
+  code = normalizeInvite(code);
+  if (code) localStorage.setItem("familia_convite_pendente", code);
+  else localStorage.removeItem("familia_convite_pendente");
+  return code;
+}
+async function clearPendingInvite(user){
+  localStorage.removeItem("familia_convite_pendente");
+  if ($("inviteCode")) $("inviteCode").value = "";
+  if (user?.user_metadata?.invite_code)
+    await sb.auth.updateUser({data:{invite_code:""}}).catch(() => {});
+}
+function showRecovery(){
+  recoveryMode = true;
+  $("auth").style.display = "block"; $("app").style.display = "none";
+  $("recoveryCard").style.display = "block";
+  $("newPass").focus();
+}
+async function forgotPassword(){
+  const email = $("email").value.trim();
+  if (!email) { alert("Digite seu e-mail no campo acima e toque em Esqueci minha senha."); $("email").focus(); return; }
+  const {error} = await sb.auth.resetPasswordForEmail(email, {redirectTo: APP_URL});
+  alert(error ? error.message :
+    "Se esse e-mail tiver conta, enviamos um link para criar uma nova senha. Confira sua caixa de entrada e o spam.");
+}
+async function saveNewPassword(){
+  const password = $("newPass").value;
+  if (password.length < 6) { alert("A nova senha precisa ter pelo menos 6 caracteres."); $("newPass").focus(); return; }
+  const {error} = await sb.auth.updateUser({password});
+  if (error) return alert(error.message);
+  recoveryMode = false;
+  $("recoveryCard").style.display = "none"; $("newPass").value = "";
+  history.replaceState(null, "", location.pathname + location.search);
+  alert("Senha alterada! Você já entrou no Família Pro ✅");
+  init();
+}
+async function cancelRecovery(){
+  recoveryMode = false;
+  $("recoveryCard").style.display = "none"; $("newPass").value = "";
+  await sb.auth.signOut();
+  history.replaceState(null, "", location.pathname + location.search);
+}
+sb.auth.onAuthStateChange(event => { if (event === "PASSWORD_RECOVERY") showRecovery(); });
+
 async function signup(){
-  localStorage.setItem("familia_nome", $("myName").value.trim());
-  const {error} = await sb.auth.signUp({email:$("email").value, password:$("pass").value});
-  alert(error ? error.message : "Conta criada! Confirme o e-mail e entre.");
+  const nome = $("myName").value.trim();
+  const invite = rememberInvite($("inviteCode").value);
+  localStorage.setItem("familia_nome", nome);
+  const {data, error} = await sb.auth.signUp({
+    email:$("email").value.trim(), password:$("pass").value,
+    options:{emailRedirectTo:APP_URL, data:{display_name:nome, invite_code:invite}}
+  });
+  if (error) return alert(error.message);
+  if (data.session) { await init(); return; }
+  alert(invite
+    ? "Conta criada! Confirme o e-mail e entre — você cai direto na família do convite ✅"
+    : "Conta criada! Confirme o e-mail e entre.");
 }
 async function login(){
   localStorage.setItem("familia_nome", $("myName").value.trim());
-  const {error} = await sb.auth.signInWithPassword({email:$("email").value, password:$("pass").value});
+  rememberInvite($("inviteCode").value);
+  const {error} = await sb.auth.signInWithPassword({email:$("email").value.trim(), password:$("pass").value});
   if (error) alert(error.message); else init();
 }
 async function init(){
+  if (recoveryMode) { showRecovery(); return; }
   const {data:{user}} = await sb.auth.getUser();
   if (!user) return;
   me = user;
   $("auth").style.display = "none"; $("app").style.display = "block";
-  const nome = localStorage.getItem("familia_nome") || "";
+  const nome = localStorage.getItem("familia_nome") || user.user_metadata?.display_name || "";
   $("myName").value = nome; $("myName2").value = nome;
-  const {data} = await sb.from("family_members").select("family_id,display_name,families(*)").eq("user_id", user.id).limit(1);
+  let {data} = await sb.from("family_members").select("family_id,display_name,families(*)").eq("user_id", user.id).limit(1);
+  if (!data?.[0]) {
+    const invite = normalizeInvite(localStorage.getItem("familia_convite_pendente") || user.user_metadata?.invite_code);
+    if (invite) {
+      const {error} = await sb.rpc("join_family", {code:invite});
+      if (!error) {
+        await clearPendingInvite(user);
+        ({data} = await sb.from("family_members").select("family_id,display_name,families(*)").eq("user_id", user.id).limit(1));
+        if (data?.[0]) showAlert("Você entrou na família do convite 🎉");
+      } else {
+        $("code").value = invite;
+        if (/inv[aá]lid/i.test(error.message || "")) {
+          await clearPendingInvite(user);
+          alert("O código convite informado é inválido. Confira o código na aba Família.");
+        } else {
+          alert("Não consegui entrar com o código convite agora: " + error.message);
+        }
+      }
+    }
+  } else {
+    await clearPendingInvite(user);
+  }
   if (data?.[0]) {
     family = data[0].families;
     if (data[0].display_name && !nome) $("myName2").value = data[0].display_name;
     await saveName();
-    show();
+    show(); goTab("hoje");
   } else { goTab("familia"); renderAll(); }
 }
 async function createFamily(){
@@ -398,11 +508,15 @@ async function createFamily(){
     .insert({name:$("famName").value || "Minha família", owner_id:me.id}).select().single();
   if (error) return alert(error.message);
   await sb.from("family_members").insert({family_id:data.id, user_id:me.id, role:"owner", display_name:myDisplayName()});
+  await clearPendingInvite(me);
   family = data; show(); goTab("hoje");
 }
 async function joinFamily(){
-  const {error} = await sb.rpc("join_family", {code:$("code").value});
+  const code = normalizeInvite($("code").value);
+  if (!code) return alert("Digite o código convite.");
+  const {error} = await sb.rpc("join_family", {code});
   if (error) return alert(error.message);
+  await clearPendingInvite(me);
   await init(); goTab("hoje");
 }
 function show(){
@@ -714,6 +828,11 @@ async function mealToList(id){
 }
 $("msgBody")?.addEventListener("keydown", e => { if (e.key === "Enter") sendMessage(); });
 $("item")?.addEventListener("keydown", e => { if (e.key === "Enter") addItem(); });
+const inviteParam = new URLSearchParams(location.search);
+$("inviteCode").value = normalizeInvite(
+  inviteParam.get("convite") || inviteParam.get("codigo") || inviteParam.get("code") ||
+  localStorage.getItem("familia_convite_pendente"));
+if ($("inviteCode").value) rememberInvite($("inviteCode").value);
 renderCalendar();
 renderExtras();
 init();

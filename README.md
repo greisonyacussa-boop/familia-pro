@@ -1,6 +1,11 @@
 # Família Pro
 Calendário da família + lista de compras em tempo real + documentos, localização voluntária, gastos, tarefas e refeições (aba Mais). Trial 15 dias, R$ 14,90/mês (checkout Cakto a criar).
 
+## Cadastro, convite e senha
+- Cadastro tem campo opcional **Código convite da família**: ao criar a conta, o código fica guardado (navegador + metadados do usuário) e, ao confirmar o e-mail/entrar, a pessoa cai direto na família via RPC `join_family`, sem precisar colar o código de novo. Também aceita link com `?convite=CODIGO`.
+- Senha do login/cadastro e da nova senha têm **olho 👁️ mostrar/ocultar**.
+- **Esqueci minha senha** envia e-mail de recuperação do Supabase com redirect para `https://familia-pro-eight.vercel.app/`; ao abrir o link, aparece o card "Criar nova senha" e, ao salvar, entra direto no app. (A URL precisa estar em Authentication > URL Configuration > Redirect URLs — já configurada.)
+
 ## Lista de compras
 - Cada item tem status **🛒 Falta / ✅ Comprado / ❌ Não achei**, com resumo de contadores no topo.
 - Mostra **quem marcou** e a hora (nome salvo no cadastro/perfil, gravado em `marked_by_name`).
