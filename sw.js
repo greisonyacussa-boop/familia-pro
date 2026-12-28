@@ -1,7 +1,7 @@
 // Família Pro — service worker (PWA instalável + push com app fechado).
 // Não cacheia dados da família: só a casca do app; rede primeiro.
-const CACHE = "familia-pro-v6-push7";
-const SHELL = ["/", "/index.html", "/config.js?v=20261228-push7", "/manifest.webmanifest", "/icon.svg"];
+const CACHE = "familia-pro-v8-push8";
+const SHELL = ["/", "/index.html", "/config.js?v=20261228-push8", "/manifest.webmanifest", "/icon.svg"];
 self.addEventListener("install", e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));
 });

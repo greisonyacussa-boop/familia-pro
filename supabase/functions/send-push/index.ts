@@ -15,6 +15,11 @@
 //   {action:"send", message_id, family_id, user_id} -> push p/ os OUTROS membros
 //   Aliases aceitos: {action:"test"} e {action:"message", message_id} (app antigo).
 //
+// v8 (28/12): autenticação robusta — valida o token via Auth API com o
+// cliente service_role (auth.getUser(token)), sem depender da anon key nem
+// de verificação manual de JWT (projeto usa chaves novas publishable/secret
+// e assinatura assimétrica: validar HS256 na mão = invalid_auth). Teste pode
+// trazer a subscription no corpo e já grava antes de enviar (self-heal).
 // v6 (28/12): teste NUNCA valida família/membros — vai só p/ o próprio
 // usuário autenticado (dono sozinho na família testa normal). family_id
 // do teste é ignorado. Mensagem usa family_id da própria mensagem.
@@ -28,7 +33,7 @@ import { createClient } from "jsr:@supabase/supabase-js@2";
 // @ts-ignore: pacote npm sem tipos no Deno
 import webpush from "npm:web-push@3.6.7";
 
-const VERSION = "familia-pro-push-v7";
+const VERSION = "familia-pro-push-v8";
 
 const cors = {
   "access-control-allow-origin": "*",
@@ -148,20 +153,40 @@ Deno.serve(async (req) => {
   }
 
   // Daqui em diante exige usuário logado (autenticação feita na função).
+  // v8: token validado pela Auth API via cliente service_role, passando o
+  // token explicitamente. NÃO validar JWT na mão (assinatura assimétrica
+  // das chaves novas quebra HS256 = invalid_auth) e NÃO depender da anon
+  // key do ambiente (projeto novo pode só ter publishable/secret).
   const authHeader = req.headers.get("authorization") || "";
-  const anonKey = chaveProjeto(
-    "SUPABASE_ANON_KEY", "SUPABASE_PUBLISHABLE_KEY", "SUPABASE_PUBLISHABLE_KEYS",
-  );
-  const sbUser = createClient(env("SUPABASE_URL"), anonKey, {
-    global: { headers: { authorization: authHeader } },
-  });
-  const { data: { user } } = await sbUser.auth.getUser();
-  if (!user) return json({ ok: false, error: "unauthorized" }, 401);
-
+  const token = authHeader.replace(/^Bearer\s+/i, "").trim();
   const serviceKey = chaveProjeto(
     "SUPABASE_SERVICE_ROLE_KEY", "SUPABASE_SECRET_KEY", "SUPABASE_SECRET_KEYS",
   );
   const sb = createClient(env("SUPABASE_URL"), serviceKey);
+  let user: { id: string } | null = null;
+  let authDetalhe = token ? "" : "sem_token";
+  if (token) {
+    const r1 = await sb.auth.getUser(token);
+    user = r1.data?.user ?? null;
+    if (!user) authDetalhe = r1.error?.message || "token_rejeitado";
+  }
+  if (!user && token) {
+    // Fallback: cliente com a chave pública + header de autorização.
+    const anonKey = chaveProjeto(
+      "SUPABASE_ANON_KEY", "SUPABASE_PUBLISHABLE_KEY", "SUPABASE_PUBLISHABLE_KEYS",
+    );
+    if (anonKey) {
+      const sbUser = createClient(env("SUPABASE_URL"), anonKey, {
+        global: { headers: { authorization: `Bearer ${token}` } },
+      });
+      const r2 = await sbUser.auth.getUser();
+      user = r2.data?.user ?? null;
+      if (!user && r2.error?.message) authDetalhe = r2.error.message;
+    }
+  }
+  if (!user) {
+    return json({ ok: false, error: "unauthorized", detalhe: authDetalhe }, 401);
+  }
 
   // v7: registro da inscrição pelo servidor (service_role). O upsert direto
   // do app falhava em silêncio quando o endpoint já existia p/ outro usuário
@@ -196,6 +221,17 @@ Deno.serve(async (req) => {
     // user_id divergente não vira spam p/ outro.
     if (body.user_id && String(body.user_id) !== user.id) {
       return json({ ok: false, error: "user_id_mismatch" }, 403);
+    }
+    // v8 self-heal: se o app mandou a subscription junto, grava antes de
+    // enviar — teste não depende de o register anterior ter salvado.
+    const subBody = (body.subscription || {}) as Record<string, any>;
+    if (subBody.endpoint && subBody.keys?.p256dh && subBody.keys?.auth) {
+      await sb.from("push_subscriptions").upsert({
+        user_id: user.id, endpoint: String(subBody.endpoint),
+        p256dh: String(subBody.keys.p256dh), auth: String(subBody.keys.auth),
+        user_agent: String(body.user_agent || "").slice(0, 300),
+        updated_at: new Date().toISOString(),
+      }, { onConflict: "endpoint" });
     }
     const { data: subs } = await sb.from("push_subscriptions")
       .select("id,endpoint,p256dh,auth").eq("user_id", user.id);

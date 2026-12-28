@@ -5,7 +5,7 @@
 <link rel="manifest" href="/manifest.webmanifest"><link rel="icon" href="/icon.svg">
 <link rel="apple-touch-icon" href="/icon.svg"><meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<script src="/config.js?v=20261228-push7"></script>
+<script src="/config.js?v=20261228-push8"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <style>
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -417,24 +417,36 @@ const b64urlToBytes = s => {
   const raw = atob((s + pad).replace(/-/g, "+").replace(/_/g, "/"));
   return Uint8Array.from(raw, c => c.charCodeAt(0));
 };
-async function callPush(action, extra={}){
+async function tokenFresco(forcar){
+  // v8: nunca mandar token vencido/quase vencido (invalid_auth no teste).
+  let {data:{session}} = await sb.auth.getSession();
+  const venceEm = session?.expires_at ? session.expires_at * 1000 - Date.now() : 0;
+  if (forcar || !session?.access_token || venceEm < 120000) {
+    const r = await sb.auth.refreshSession().catch(() => null);
+    if (r?.data?.session?.access_token) session = r.data.session;
+  }
+  return session?.access_token || "";
+}
+async function callPush(action, extra={}, _retry){
   // v6: app e servidor alinhados em action=config|send. "send" cobre teste
   // (test:true, sem message_id/family_id — teste é p/ si mesmo, sem validar
-  // família) e mensagem (message_id). O servidor v6 também
+  // família) e mensagem (message_id). O servidor também
   // aceita os aliases antigos test/message. Extra vai só no corpo (não na URL).
-  const qs = new URLSearchParams({action, v:"7", _:String(Date.now())});
+  const qs = new URLSearchParams({action, v:"8", _:String(Date.now())});
   if (extra.message_id) qs.set("message_id", extra.message_id);
   const headers = {apikey:SUPABASE_ANON};
   let opts = {method:"GET", headers, cache:"no-store"};
   if (action !== "config") {
-    const {data:{session}} = await sb.auth.getSession();
-    if (session?.access_token) headers.authorization = "Bearer " + session.access_token;
+    const token = await tokenFresco(_retry);
+    if (token) headers.authorization = "Bearer " + token;
     headers["content-type"] = "application/json";
     opts = {method:"POST", headers, cache:"no-store", body:JSON.stringify({action, ...extra})};
   }
   try {
     const res = await fetch(SUPABASE_URL + "/functions/v1/send-push?" + qs, opts);
     const data = await res.json().catch(() => null);
+    // 401 pode ser token velho: renova a sessão e tenta UMA vez de novo.
+    if (res.status === 401 && action !== "config" && !_retry) return callPush(action, extra, true);
     return {data, status:res.status, error: res.ok ? null : {message:(data?.error || ("HTTP " + res.status))}};
   } catch(e) { return {data:null, status:0, error:{message:String(e?.message || e)}}; }
 }
@@ -499,7 +511,10 @@ async function enableAlerts(){
 async function testPush(){
   if (Notification.permission !== "granted") return enableAlerts();
   if (!await subscribePush(true)) return;
-  const {data, error, status} = await callPush("send", {test:true, user_id:me?.id, title:"Família Pro 🔔", body:"Alerta de teste: chegou com o app fechado ✅"});
+  // v8: manda a subscription junto — servidor grava antes de enviar.
+  let subscription = null;
+  try { const reg = await navigator.serviceWorker.ready; const s = await reg.pushManager.getSubscription(); subscription = s ? s.toJSON() : null; } catch {}
+  const {data, error, status} = await callPush("send", {test:true, user_id:me?.id, subscription, user_agent:navigator.userAgent.slice(0,300), title:"Família Pro 🔔", body:"Alerta de teste: chegou com o app fechado ✅"});
   if (error || !data?.ok) return alert("Teste não enviado: HTTP " + status + " " + (data?.error || error?.message || "") + (data?.version ? " (" + data.version + ")" : ""));
   alert("Teste enviado 📲 Feche o app: a notificação chega em segundos.");
 }
@@ -700,7 +715,7 @@ async function installApp(){
   await deferredInstall.userChoice.catch(() => {});
   deferredInstall = null; $("btnInstall").style.display = "none";
 }
-if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js?v=20261228-push7", {updateViaCache:"none"}).then(r => r.update()).catch(() => {});
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js?v=20261228-push8", {updateViaCache:"none"}).then(r => r.update()).catch(() => {});
 async function joinFamily(){
   const code = normalizeInvite($("code").value);
   if (!code) return alert("Digite o código convite.");
