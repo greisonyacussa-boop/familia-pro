@@ -11,10 +11,13 @@
 // Modos (POST):
 //   {action:"config"}     -> {configured, publicKey, version} (sem login)
 //   GET ?action=config    -> idem (teste rápido no navegador p/ conferir deploy)
-//   {action:"send", test:true, user_id, family_id} -> teste p/ o próprio usuário
+//   {action:"send", test:true, user_id} (sem family_id) -> teste p/ o próprio usuário
 //   {action:"send", message_id, family_id, user_id} -> push p/ os OUTROS membros
 //   Aliases aceitos: {action:"test"} e {action:"message", message_id} (app antigo).
 //
+// v6 (28/12): teste NUNCA valida família/membros — vai só p/ o próprio
+// usuário autenticado (dono sozinho na família testa normal). family_id
+// do teste é ignorado. Mensagem usa family_id da própria mensagem.
 // v5 (28/12): app+servidor alinhados em send; servidor aceita test/send/message.
 // v4 (28/12): app chama direto com action na URL+corpo (invoke antigo perdia action).
 // v3 (28/12): config antes da autenticação, secrets com trim/validação sem
@@ -25,7 +28,7 @@ import { createClient } from "jsr:@supabase/supabase-js@2";
 // @ts-ignore: pacote npm sem tipos no Deno
 import webpush from "npm:web-push@3.6.7";
 
-const VERSION = "familia-pro-push-v5";
+const VERSION = "familia-pro-push-v6";
 
 const cors = {
   "access-control-allow-origin": "*",
@@ -161,13 +164,16 @@ Deno.serve(async (req) => {
   const sb = createClient(env("SUPABASE_URL"), serviceKey);
 
   const messageIdEarly = String(body.message_id || url.searchParams.get("message_id") || "");
-  const ehTeste = action === "test" || (action === "send" && !messageIdEarly);
+  const ehTeste = action === "test" || body.test === true || (action === "send" && !messageIdEarly);
   const ehMensagem = action === "message" || (action === "send" && !!messageIdEarly) || (!action && !!messageIdEarly);
   if (!ehTeste && !ehMensagem) {
     return json({ ok: false, error: "Ação inválida. Use action=config, action=send, action=test ou action=message." }, 400);
   }
   if (ehTeste) {
-    // send de teste só para si mesmo: user_id divergente não vira spam p/ outro.
+    // Teste é só para si mesmo e NÃO exige família nem outros membros:
+    // dono sozinho na família tem que conseguir testar. family_id aqui
+    // é ignorado de propósito (não validar pertencimento no teste).
+    // user_id divergente não vira spam p/ outro.
     if (body.user_id && String(body.user_id) !== user.id) {
       return json({ ok: false, error: "user_id_mismatch" }, 403);
     }
