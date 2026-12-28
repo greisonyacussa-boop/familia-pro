@@ -1,4 +1,5 @@
 # Família Pro
+> **Decisão 28/12/2026 (Gleysson): alertas só dentro do app aberto.** Sem Telegram (nem todo mundo tem) e sem promessa de push com app fechado. Marcar comprou/não achei/falta ou mandar mensagem mostra banner+vibração na hora p/ outros membros com app aberto (realtime) e fica em Últimos alertas. Página /vendas diz isso direto. Script de vídeo: `script-video-flow.md`. Código antigo de push/Telegram no servidor fica dormente, não é vendido nem aparece na interface.
 Calendário da família + lista de compras em tempo real + documentos, localização voluntária, gastos, tarefas e refeições (aba Mais). Trial 15 dias, R$ 14,90/mês (checkout Cakto a criar).
 
 ## Cadastro, convite e senha
@@ -9,7 +10,7 @@ Calendário da família + lista de compras em tempo real + documentos, localiza�
 ## Lista de compras
 - Cada item tem status **🛒 Falta / ✅ Comprado / ❌ Não achei**, com resumo de contadores no topo.
 - Mostra **quem marcou** e a hora (nome salvo no cadastro/perfil, gravado em `marked_by_name`).
-- Marcar "Não achei" ou "Comprado" dispara **alerta em tempo real** para a família; há também mensagens livres e alertas rápidos ("Cheguei no mercado", "Acabou aqui", "Terminei"), com banner na tela e notificação do navegador se ativada.
+- Marcar "Não achei" ou "Comprado" dispara **alerta em tempo real** para a família; há também mensagens livres e alertas rápidos ("Cheguei no mercado", "Acabou aqui", "Terminei"), com banner+vibração na tela de quem estiver com o app aberto.
 - Várias pessoas no mercado ao mesmo tempo veem tudo atualizar na hora (Supabase Realtime em `shopping_items` e `family_messages`).
 
 ## Passos manuais (Gleysson)
@@ -62,3 +63,17 @@ Validação: sintaxe JS conferida (`node --check` ok); não rodou visual/Supabas
 3. Abrir https://familia-pro-eight.vercel.app/gerar-vapid → **Gerar chaves** (roda no navegador, nada é enviado; gerar uma vez só).
 4. Supabase > Edge Functions > **Secrets**: colar `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` e `VAPID_SUBJECT` da página geradora. Chave privada nunca no chat/GitHub/print.
 5. No app (cada aparelho/membro): aba Família → **Ativar alertas** → **Testar alerta** → fechar o app e conferir a notificação. Depois mandar mensagem de outra conta e conferir.
+
+## Alertas no Telegram (28/12) — canal principal
+- **Como funciona**: marcou ✅ comprou / ❌ não achei / 🛒 falta ou mandou mensagem/alerta no app → o bot avisa os **outros membros na hora** pela notificação normal do Telegram, mesmo com o Família Pro fechado. Quem fez não recebe o próprio aviso. Se ninguém receber no Telegram, o app tenta o push do aparelho (reserva) e avisa na tela se nenhum canal entregou.
+- **Pareamento por código**: aba Família → **Conectar Telegram** gera código de 8 caracteres (15 min, uso único, só o hash no banco) e abre `t.me/<bot>?start=CODIGO`; tocar **Iniciar** vincula o chat privado à conta. App confere sozinho a cada 3s. Bot: `/status`, `/desconectar`. Grupo não pareia.
+- **SQL**: rodar `supabase/telegram-28dez.sql` (tabelas `telegram_links`/`telegram_pair_codes` sem acesso direto do cliente, RPCs `create_telegram_pair_code`/`telegram_link_status`/`disconnect_telegram`, `family_messages.telegram_sent_at`, kind `falta`).
+- **Servidor**: Edge Function `supabase/functions/telegram-bot` (Verify JWT **desligado**): `config` público (`configured`/`botUsername`/`version: familia-pro-telegram-v1`), webhook do Telegram (secret obrigatório, fail closed), `notify` (só autor, idempotente, bloqueou o bot = desativa vínculo) e `test` (p/ si).
+
+### Ativação Telegram (um passo por vez, token nunca no chat/print)
+1. Rodar `supabase/telegram-28dez.sql` no SQL Editor do Supabase Família Pro.
+2. Telegram > **@BotFather** > `/newbot` > nome `Família Pro Alertas` > username terminando em `bot` (ex.: `familia_pro_alertas_bot`, se livre). Guardar o token só p/ colar no Supabase.
+3. Supabase > Edge Functions: deploy `telegram-bot` colando o código **exato** de `supabase/functions/telegram-bot/index.ts`, Verify JWT **desligado**.
+4. Supabase > Edge Functions > **Secrets**: `TELEGRAM_BOT_TOKEN` (do BotFather), `TELEGRAM_BOT_USERNAME` (@ sem @), `TELEGRAM_WEBHOOK_SECRET` (segredo inventado, letras/números).
+5. Registrar webhook: `POST https://api.telegram.org/bot<TOKEN>/setWebhook` com `{"url":"https://zcrzliodqslloqfvfitw.supabase.co/functions/v1/telegram-bot","secret_token":"<TELEGRAM_WEBHOOK_SECRET>","allowed_updates":["message"]}` — conferir `getWebhookInfo` sem erro. Conferir deploy abrindo `https://zcrzliodqslloqfvfitw.supabase.co/functions/v1/telegram-bot?action=config`: `version: familia-pro-telegram-v1`, `configured: true`.
+6. No app (cada membro): aba Família → **Conectar Telegram** → **Iniciar** no bot → **Testar alerta no Telegram**. Depois outro membro marca ❌ não achei com o app fechado e conferir a notificação.

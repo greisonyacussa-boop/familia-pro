@@ -1,7 +1,7 @@
-// Família Pro — service worker (PWA instalável + push com app fechado).
-// Não cacheia dados da família: só a casca do app; rede primeiro.
-const CACHE = "familia-pro-v15-push16";
-const SHELL = ["/", "/index.html", "/config.js?v=20261228-push16", "/manifest.webmanifest", "/icon.svg"];
+// Família Pro — service worker (PWA instalável, só casca do app).
+// Alertas são dentro do app aberto (realtime); sem push com app fechado.
+const CACHE = "familia-pro-interno1";
+const SHELL = ["/", "/index.html", "/config.js?v=20261228-interno1", "/manifest.webmanifest", "/icon.svg"];
 self.addEventListener("install", e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));
 });
@@ -20,41 +20,4 @@ self.addEventListener("fetch", e => {
       return res;
     }).catch(() => caches.match(e.request).then(r => r || caches.match("/index.html")))
   );
-});
-
-// Push com app fechado: mostra a notificação mesmo sem nenhuma aba aberta.
-self.addEventListener("push", e => {
-  let data = {};
-  try { data = e.data ? e.data.json() : {}; } catch { data = { body: e.data && e.data.text() }; }
-  const title = data.title || "Família Pro 🔔";
-  e.waitUntil(self.registration.showNotification(title, {
-    body: data.body || "Tem novidade na sua família.",
-    icon: "/icon-192.png",
-    badge: "/icon-192.png",
-    tag: data.tag || "familia-pro",
-    renotify: true,
-    timestamp: Date.now(),
-    data: { url: data.url || "/" },
-    vibrate: [120, 60, 120]
-  }));
-});
-self.addEventListener("notificationclick", e => {
-  e.notification.close();
-  const destino = (e.notification.data && e.notification.data.url) || "/";
-  e.waitUntil(clients.matchAll({ type: "window", includeUncontrolled: true }).then(list => {
-    for (const c of list) {
-      if (new URL(c.url).origin === self.location.origin && "focus" in c) {
-        if ("navigate" in c) c.navigate(destino).catch(() => {});
-        return c.focus();
-      }
-    }
-    return clients.openWindow(destino);
-  }));
-});
-
-// Inscrição trocou/expirou no navegador: avisa ab abertas p/ recadastrar
-// (sem aba, o próximo abrir do app recadastra sozinho no init/focus).
-self.addEventListener("pushsubscriptionchange", e => {
-  e.waitUntil(clients.matchAll({ type: "window", includeUncontrolled: true })
-    .then(list => list.forEach(c => c.postMessage({ tipo: "push-recadastrar" }))));
 });

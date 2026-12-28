@@ -5,7 +5,7 @@
 <link rel="manifest" href="/manifest.webmanifest"><link rel="icon" href="/icon.svg">
 <link rel="apple-touch-icon" href="/icon.svg"><meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<script src="/config.js?v=20261228-push16"></script>
+<script src="/config.js?v=20261228-interno1"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <style>
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -323,14 +323,13 @@ section.tab{display:none}section.tab.on{display:block;animation:fade .22s ease}
     <div class="card"><h3>👨‍👩‍👧 Minha família</h3><p class="sub" id="famInfo2"></p>
       <div class="members" id="membersFam"></div>
       <div id="codeBox" style="margin-top:12px"></div></div>
+    <div class="card"><h3>🔔 Alertas dentro do app</h3>
+      <p class="sub">Quando alguém marcar ✅ comprou, ❌ não achei, 🛒 falta ou mandar mensagem, o aviso aparece <b>na hora dentro do Família Pro</b> para quem estiver com o app aberto — sem precisar de Telegram nem outro aplicativo. Quem fez a ação não recebe o próprio aviso. Com o app fechado, o recado fica salvo em <b>Últimos alertas</b> para ver ao abrir.</p></div>
     <div class="card"><h3>Seu perfil</h3><div class="stack">
       <div class="row"><input id="myName2" placeholder="Seu nome (quem marca)"><button class="sec shrink" onclick="saveName()">Salvar</button></div>
-      <button class="ghost wide" id="btnAlerts" onclick="enableAlerts()">🔔 Ativar alertas neste aparelho</button>
-      <button class="ghost wide" onclick="testPush()">📲 Testar alerta com app fechado</button>
-      <p class="sub" style="margin:0">Com os alertas ativados, mensagem e “não achei/comprei” chegam mesmo com o app fechado. Para funcionar em cada aparelho, primeiro adicione o Família Pro à tela inicial — passo a passo logo abaixo. 👇</p>
     </div></div>
     <div class="card install-help"><h3>📲 Adicione à tela inicial</h3>
-      <p class="sub" style="margin-bottom:4px">Faça isso em <b>cada celular da família</b>. É o que permite receber alerta mesmo com o app fechado — no iPhone, é obrigatório.</p>
+      <p class="sub" style="margin-bottom:4px">Opcional: vira um ícone na tela inicial, igual aplicativo, para abrir mais rápido. Não é obrigatório para usar.</p>
       <button class="wide" id="btnInstall" style="display:none;margin-top:10px" onclick="installApp()">📲 Instalar app neste aparelho</button>
       <div class="platform"><b>🤖 Android (Chrome)</b><ol>
         <li>Toque nos <b>três pontinhos ⋮</b> no canto do Chrome.</li>
@@ -344,7 +343,7 @@ section.tab{display:none}section.tab.on{display:block;animation:fade .22s ease}
         <li>Role e toque em <b>“Adicionar à Tela de Início”</b>, depois <b>Adicionar</b>.</li>
         <li>Abra o Família Pro pelo <b>ícone novo</b> — não pelo Safari.</li>
       </ol></div>
-      <p class="after"><b>Depois de instalar:</b> entre na conta → aba <b>Família</b> → <b>Ativar alertas neste aparelho</b> → <b>Permitir</b> → <b>Testar alerta com app fechado</b> e feche o app para conferir. Se negou a permissão antes, libere as notificações do Família Pro nos ajustes do aparelho.</p>
+      <p class="after"><b>Depois de instalar:</b> abra pelo ícone novo e entre na conta. Os alertas da família aparecem dentro do app, em tempo real, enquanto ele estiver aberto.</p>
     </div>
     <div class="card"><h3>Criar ou entrar numa família</h3><div class="stack">
       <div class="row"><input id="famName" placeholder="Nome da família"><button class="shrink" onclick="createFamily()">Criar</button></div>
@@ -398,6 +397,7 @@ function goMais(p){
   document.querySelectorAll("#maisChips .chip").forEach(b=>b.classList.toggle("on", b.dataset.panel===p));
 }
 function goTab(t){
+  
   document.querySelectorAll("section.tab").forEach(s=>s.classList.toggle("on", s.id==="tab-"+t));
   document.querySelectorAll("nav.tabs button").forEach(b=>b.classList.toggle("on", b.dataset.tab===t));
   window.scrollTo({top:0,behavior:"smooth"});
@@ -428,148 +428,12 @@ async function tokenFresco(forcar){
   }
   return session?.access_token || "";
 }
-async function callPush(action, extra={}, _retry){
-  // v6: app e servidor alinhados em action=config|send. "send" cobre teste
-  // (test:true, sem message_id/family_id — teste é p/ si mesmo, sem validar
-  // família) e mensagem (message_id). O servidor também
-  // aceita os aliases antigos test/message. Extra vai só no corpo (não na URL).
-  // v13: servidor no ar passou a exigir householdId/targetUserIds/testSelf
-  // (400 até no ativar). Manda TODOS os aliases em toda chamada, com alvo
-  // certo: teste/config/register = eu mesmo; mensagem = OUTROS membros
-  // (targetUserIds=[eu] na mensagem mandaria o push pra mim, não p/ família).
-  const fid = extra.family_id || extra.group_id || extra.householdId || family?.id || null;
-  const ehTestePush = extra.test === true || action === "test";
-  const outrosIds = (membersCache || []).map(m => m.user_id).filter(id => id && id !== me?.id);
-  const alvos = extra.message_id ? outrosIds : (me?.id ? [me.id] : []);
-  extra = {...extra,
-    user_id: me?.id, userId: me?.id,
-    user_ids: alvos, targetUserIds: alvos, target_user_ids: alvos,
-    family_id: fid, familyId: fid, householdId: fid, household_id: fid,
-    group_id: fid, groupId: fid,
-    testSelf: ehTestePush, test_self: ehTestePush,
-    messageId: extra.message_id || null};
-  const qs = new URLSearchParams({action, v:"16", _:String(Date.now())});
-  if (extra.message_id) { qs.set("message_id", extra.message_id); qs.set("messageId", extra.message_id); }
-  if (fid) qs.set("householdId", fid);
-  if (ehTestePush) qs.set("testSelf", "true");
-  if (alvos.length) qs.set("targetUserIds", alvos.join(","));
-  // v9: TUDO via POST (config inclusive) — servidor no ar rejeitava
-  // GET config com 405. Action vai na URL e no corpo.
-  const headers = {apikey:SUPABASE_ANON, "content-type":"application/json"};
-  // v12/v13: token também no config (servidor divergente exigia identificar o
-  // usuário até ali); config do repo continua público e ignora o header.
-  const token = await tokenFresco(_retry);
-  if (token) headers.authorization = "Bearer " + token;
-  const opts = {method:"POST", headers, cache:"no-store", body:JSON.stringify({action, ...extra})};
-  try {
-    const res = await fetch(SUPABASE_URL + "/functions/v1/send-push?" + qs, opts);
-    const data = await res.json().catch(() => null);
-    // 401 pode ser token velho: renova a sessão e tenta UMA vez de novo.
-    if (res.status === 401 && action !== "config" && !_retry) return callPush(action, extra, true);
-    return {data, status:res.status, error: res.ok ? null : {message:(data?.error || ("HTTP " + res.status))}};
-  } catch(e) { return {data:null, status:0, error:{message:String(e?.message || e)}}; }
-}
-async function ehBrave(){
-  try { return !!(navigator.brave && await navigator.brave.isBrave()); } catch { return false; }
-}
-const AVISO_BRAVE = "No Brave o push vem desligado por padrão: abra brave://settings/privacy, ligue \u201cUse Google services for push messaging\u201d, feche e reabra o Brave, depois ative os alertas de novo. Alternativa mais confiável: abrir no Chrome e instalar o app.";
-async function subscribePush(manual, renovar){
-  if (!("serviceWorker" in navigator) || !("PushManager" in window) || !("Notification" in window)) {
-    if (manual) alert("Alerta com app fechado ainda não disponível aqui. No iPhone/iPad: abra no Safari, Compartilhar ⬆️ > Adicionar à Tela de Início, abra pelo ícone novo e ative os alertas. No Android: Chrome > ⋮ > Instalar app.");
-    return false;
-  }
-  if (Notification.permission !== "granted") return false;
-  const {data:cfg, error:cfgErr, status:cfgStatus} = await callPush("config", {user_id:me?.id, user_ids:me?.id?[me.id]:[]});
-  // v14: o servidor no ar responde vapidConfigured/vapidPublicKey (sem
-  // "configured") e o app recusava config válida: "HTTP 200 sem
-  // configuração". Aceita TODOS os nomes já vistos; chave pública presente
-  // também prova configuração (é o que o subscribe precisa).
-  const chavePublica = cfg?.publicKey || cfg?.vapidPublicKey || cfg?.vapid_public_key || cfg?.public_key || cfg?.vapidKey || cfg?.applicationServerKey || "";
-  const servidorConfigurado = [cfg?.configured, cfg?.vapidConfigured, cfg?.vapidPublicConfigured, cfg?.vapid_configured, cfg?.isConfigured, cfg?.configurado].some(v => v === true || v === "true") || !!chavePublica;
-  if (cfgErr || !servidorConfigurado || !chavePublica) {
-    const detalhe = "HTTP " + cfgStatus + " " + (cfg?.error || cfgErr?.message || "sem configuração") + ((cfg?.version || cfg?.versao) ? " (" + (cfg.version || cfg.versao) + ")" : " (sem version: função antiga no servidor)");
-    if (manual) alert("Alertas não ativaram: o servidor respondeu " + detalhe + ". Manda esse print pro suporte.");
-    return false;
-  }
-  const reg = await navigator.serviceWorker.ready;
-  let sub = await reg.pushManager.getSubscription();
-  // v11: teste no Brave renova a inscrição (endpoint velho pode aceitar no
-  // servidor e nunca exibir no aparelho).
-  if (renovar && sub) { await sub.unsubscribe().catch(() => {}); sub = null; }
-  // Inscrição antiga com outra chave VAPID trava o subscribe: refaz.
-  const chaveAtual = sub?.options?.applicationServerKey
-    ? btoa(String.fromCharCode(...new Uint8Array(sub.options.applicationServerKey))).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"")
-    : null;
-  if (sub && chaveAtual && chaveAtual !== chavePublica) { await sub.unsubscribe().catch(() => {}); sub = null; }
-  if (!sub) {
-    try {
-      sub = await reg.pushManager.subscribe({
-        userVisibleOnly: true,
-        applicationServerKey: b64urlToBytes(chavePublica)
-      });
-    } catch (e) {
-      if (manual) alert("Não consegui inscrever este aparelho nos alertas: " + (e?.message || e) + ((await ehBrave()) ? "\n\n" + AVISO_BRAVE : ""));
-      return false;
-    }
-  }
-  const j = sub.toJSON();
-  // v12: register/config levam user_id+user_ids (servidor no ar exige alvo
-  // e respondia 400 "Informe user_id..." sem eles). v7: registra pelo servidor (service_role) e CONFERE que salvou.
-  // Upsert direto falhava em silêncio se o endpoint já era de outro usuário
-  // (RLS): dizia "ativados" mas o teste voltava no_subscriptions.
-  const reg1 = await callPush("register", {user_id:me?.id, user_ids:me?.id?[me.id]:[], subscription:j, endpoint:j.endpoint, p256dh:j.keys?.p256dh, auth:j.keys?.auth, user_agent:navigator.userAgent.slice(0,300)});
-  // v16: NÃO confiar no "registered" do servidor — ativar dizia ok e o
-  // teste voltava "nenhum aparelho inscrito" (register não salvava o
-  // endpoint, ou salvava sem household_id e o teste filtrava por ele).
-  // Grava DIRETO também (com family_id/household_id) e só diz ativado
-  // depois de reler a própria linha pelo endpoint.
-  const rowBase = {user_id: me.id, endpoint: j.endpoint,
-    p256dh: j.keys.p256dh, auth: j.keys.auth,
-    user_agent: navigator.userAgent.slice(0, 300), updated_at: new Date().toISOString()};
-  let direto = await sb.from("push_subscriptions").upsert(
-    {...rowBase, family_id: family?.id || null, household_id: family?.id || null},
-    {onConflict: "endpoint"});
-  if (direto.error && /family_id|household_id|column/i.test(direto.error.message || ""))
-    direto = await sb.from("push_subscriptions").upsert(rowBase, {onConflict: "endpoint"});
-  const {data:mine} = await sb.from("push_subscriptions").select("id").eq("user_id", me.id).eq("endpoint", j.endpoint);
-  if (!mine?.length) {
-    if (manual) alert("Não consegui cadastrar este aparelho: " + (direto.error?.message || reg1.data?.error || "inscrição não salvou") + " (register HTTP " + reg1.status + ((reg1.data?.version || reg1.data?.versao) ? ", " + (reg1.data.version || reg1.data.versao) : ", sem version") + "). Manda esse print pro suporte.");
-    return false;
-  }
-  const b = $("btnAlerts"); if (b) b.textContent = "🔔 Alertas ativados neste aparelho ✅";
-  return true;
-}
-async function enableAlerts(){
-  if (!("Notification" in window)) return alert("Notificações não disponíveis aqui. No iPhone/iPad, adicione o app à tela inicial pelo Safari (Compartilhar ⬆️ > Adicionar à Tela de Início), abra pelo ícone novo e tente de novo. Veja o passo a passo no card 📲 desta aba.");
-  const p = await Notification.requestPermission();
-  if (p !== "granted") return alert("Permissão de alerta não concedida. Libere nas configurações do navegador/app.");
-  const ok = await subscribePush(true);
-  if (ok) alert("Alertas ativados 🔔 Agora chegam mesmo com o app fechado." + ((await ehBrave()) ? "\n\n⚠️ " + AVISO_BRAVE : ""));
-}
-async function testPush(){
-  if (Notification.permission !== "granted") return enableAlerts();
-  const brave = await ehBrave();
-  if (!await subscribePush(true, brave)) return;
-  // v8: manda a subscription junto — servidor grava antes de enviar.
-  let subscription = null;
-  try { const reg = await navigator.serviceWorker.ready; const s = await reg.pushManager.getSubscription(); subscription = s ? s.toJSON() : null; } catch {}
-  let {data, error, status} = await callPush("send", {test:true, user_id:me?.id, user_ids:me?.id?[me.id]:[], endpoint:subscription?.endpoint || "", subscription, user_agent:navigator.userAgent.slice(0,300), title:"Família Pro 🔔", body:"Alerta de teste: chegou com o app fechado ✅"});
-  // v16: servidor disse "nenhum aparelho" mesmo após ativar: recadastra
-  // (gravação direta conferida no subscribePush) e tenta o teste 1 vez mais.
-  if ((error || !data?.ok) && /nenhum aparelho|no_subscription/i.test(data?.error || error?.message || "")) {
-    if (await subscribePush(true, brave))
-      ({data, error, status} = await callPush("send", {test:true, user_id:me?.id, user_ids:me?.id?[me.id]:[], endpoint:subscription?.endpoint || "", subscription, user_agent:navigator.userAgent.slice(0,300), title:"Família Pro 🔔", body:"Alerta de teste: chegou com o app fechado ✅"}));
-  }
-  if (error || !data?.ok) return alert("Teste não enviado: HTTP " + status + " " + (data?.error || error?.message || "") + ((data?.version || data?.versao) ? " (" + (data.version || data.versao) + ")" : "") + (brave ? "\n\n" + AVISO_BRAVE : ""));
-  alert("Teste entregue ao serviço push DESTE aparelho 📲 Feche o app: chega em segundos." + (brave ? "\n\nSe não aparecer no Brave: " + AVISO_BRAVE : ""));
-}
 function showAlert(texto){
   const el = $("alerta");
   el.textContent = "🔔 " + texto; el.style.display = "block";
   clearTimeout(showAlert._t);
-  showAlert._t = setTimeout(() => el.style.display = "none", 12000);
-  if ("Notification" in window && Notification.permission === "granted" && document.hidden)
-    new Notification("Família Pro", {body: texto});
+  showAlert._t = setTimeout(() => el.style.display = "none", 15000);
+  if (navigator.vibrate) navigator.vibrate([120,60,120]);
 }
 async function copyCode(){
   try { await navigator.clipboard.writeText(family.invite_code); showAlert("Código copiado: " + family.invite_code); }
@@ -755,21 +619,6 @@ async function init(){
     await saveName();
     show(); goTab("hoje");
   } else { goTab("familia"); renderAll(); }
-  subscribePush(false).catch(() => {}); // mantém o aparelho cadastrado p/ push fechado
-  // v10: ao voltar p/ o app, recadastra o aparelho (cura inscrição feita
-  // com chave VAPID antiga sem precisar tocar em Ativar de novo).
-  if (!window.__pushRefresh) {
-    window.__pushRefresh = true;
-    let ultimo = 0;
-    const refrescar = () => {
-      if (document.hidden || !("Notification" in window) || Notification.permission !== "granted") return;
-      if (Date.now() - ultimo < 60000) return;
-      ultimo = Date.now();
-      subscribePush(false).catch(() => {});
-    };
-    document.addEventListener("visibilitychange", refrescar);
-    window.addEventListener("focus", refrescar);
-  }
 }
 async function createFamily(){
   const nome = $("famName").value || "Minha família";
@@ -844,12 +693,12 @@ window.addEventListener("beforeinstallprompt", e => {
   const b = $("btnInstall"); if (b) b.style.display = "block";
 });
 async function installApp(){
-  if (!deferredInstall) return alert("Android (Chrome): ⋮ > Instalar app / Adicionar à tela inicial. iPhone/iPad (Safari): Compartilhar ⬆️ > Adicionar à Tela de Início. Depois abra pelo ícone novo e ative os alertas na aba Família.");
+  if (!deferredInstall) return alert("Android (Chrome): ⋮ > Instalar app / Adicionar à tela inicial. iPhone/iPad (Safari): Compartilhar ⬆️ > Adicionar à Tela de Início. Depois abra pelo ícone novo.");
   deferredInstall.prompt();
   await deferredInstall.userChoice.catch(() => {});
   deferredInstall = null; $("btnInstall").style.display = "none";
 }
-if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js?v=20261228-push16", {updateViaCache:"none"}).then(r => r.update()).catch(() => {});
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js?v=20261228-interno1", {updateViaCache:"none"}).then(r => r.update()).catch(() => {});
 async function joinFamily(){
   const code = normalizeInvite($("code").value);
   if (!code) return alert("Digite o código convite.");
@@ -1009,19 +858,7 @@ async function postMessage(body, kind = "mensagem", itemId = null){
     author_name:myDisplayName(), kind, body:body.trim().slice(0,500)
   }).select("id").single();
   if (error) { alert(error.message); return; }
-  // Push com app fechado para os outros membros. v10: aguarda e AVISA se
-  // nenhum aparelho recebeu (antes falhava em silêncio e ninguém sabia).
-  if (msg?.id) {
-    const r = await callPush("send", {message_id:msg.id, family_id:family.id, group_id:family.id, user_id:me.id, user_ids:[me.id], title:"🔔 Família Pro", body:`${myDisplayName()}: ${body.trim()}`.slice(0,180)});
-    if (!r.data?.sent && !r.data?.duplicate) {
-      const motivo = r.data?.note === "sem_outros_membros"
-        ? "ainda não há outro membro na família"
-        : (r.data?.subscriptions === 0 || r.data?.note === "outros_membros_sem_aparelho_cadastrado")
-          ? "o outro membro ainda não ativou os alertas no aparelho dele"
-          : "o aparelho do outro membro precisa reabrir o app e tocar em Ativar alertas (inscrição antiga removida)";
-      showAlert("Mensagem salva ✅, mas a notificação não chegou: " + motivo + ".");
-    }
-  }
+  // Alerta só dentro do app: realtime mostra banner p/ outros membros com app aberto; fechado, fica em Últimos alertas.
 }
 async function sendMessage(){ await postMessage($("msgBody").value, "mensagem"); $("msgBody").value = ""; load(); }
 async function quickAlert(texto){ await postMessage(texto, "alerta"); load(); }
