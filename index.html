@@ -77,9 +77,9 @@ li.item.nao_achei .nome{color:#fca5a5}
 </div>
 
 <script>
-// Preencher na Vercel via config.js gerado / ou colar aqui URL e anon key públicas do Supabase
-const SUPABASE_URL = window.SUPABASE_URL || "COLE_URL_SUPABASE";
-const SUPABASE_ANON = window.SUPABASE_ANON || "COLE_ANON_KEY";
+// Supabase Família Pro (URL + publishable key públicas; RLS protege os dados)
+const SUPABASE_URL = window.SUPABASE_URL || "https://zcrzliodqslloqfvfitw.supabase.co";
+const SUPABASE_ANON = window.SUPABASE_ANON || "sb_publishable_80I0IyIDYupon8cWX7mctA_HSZJIhPO";
 const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON);
 let family = null, me = null, channel = null;
 
