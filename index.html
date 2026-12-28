@@ -1,79 +1,187 @@
 <!doctype html>
-<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Família Pro</title>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Família Pro — Calendário e lista da família</title>
+<meta name="theme-color" content="#17103a">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <style>
-body{font-family:system-ui;background:#0b1220;color:#fff;margin:0;padding:20px;max-width:760px;margin-inline:auto}
-input,button{padding:12px;border-radius:10px;border:0;margin:4px;font-size:16px}
-button{background:#22c55e;font-weight:700;cursor:pointer}
-button.sec{background:#334155;color:#fff}
-button.st{padding:8px 10px;font-size:14px;background:#334155;color:#fff}
-button.st.on-falta{background:#eab308;color:#111}
-button.st.on-comprado{background:#22c55e;color:#111}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+:root{--bg:#120b33;--card:rgba(255,255,255,.96);--ink:#191335;--mut:#6d6785;--line:#ece9f7;--vio:#7c3aed;--cyan:#06b6d4;--green:#22c55e;--red:#ef4444;--amber:#f59e0b}
+body{font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;margin:0;color:var(--ink);min-height:100dvh;
+background:radial-gradient(900px 500px at 85% -10%,#2563eb55,transparent 60%),radial-gradient(800px 500px at -10% 10%,#db277755,transparent 55%),linear-gradient(165deg,#1b1145,#120b33 55%,#0b2a4a)}
+.wrap{max-width:760px;margin-inline:auto;padding:18px 14px 110px}
+header.top{display:flex;align-items:center;gap:12px;color:#fff;padding:6px 2px 14px}
+.logo{width:46px;height:46px;border-radius:15px;display:grid;place-items:center;font-size:24px;background:linear-gradient(135deg,#38bdf8,#7c3aed);box-shadow:0 10px 24px #0006}
+header.top h1{font-size:23px;margin:0;letter-spacing:-.02em}
+header.top p{margin:2px 0 0;font-size:13px;opacity:.82}
+.hero{color:#fff;text-align:center;padding:18px 8px 6px}
+.hero h2{font-size:clamp(28px,7vw,42px);line-height:1.08;margin:8px 0;letter-spacing:-.03em}
+.hero h2 .grad{background:linear-gradient(90deg,#38bdf8,#a78bfa,#f472b6);-webkit-background-clip:text;background-clip:text;color:transparent}
+.hero p{opacity:.88;max-width:520px;margin:0 auto}
+.card{background:var(--card);border-radius:24px;padding:18px;margin:14px 0;box-shadow:0 18px 40px #0005}
+.card h3{margin:0 0 4px;font-size:18px;letter-spacing:-.01em}
+.card .sub{color:var(--mut);font-size:14px;margin:0 0 12px}
+input,select{width:100%;padding:13px 14px;border:1.5px solid var(--line);border-radius:14px;font-size:16px;background:#fbfaff;color:var(--ink);outline:none}
+input:focus{border-color:var(--vio);box-shadow:0 0 0 3px #7c3aed22}
+.row{display:flex;gap:8px}.row>*{flex:1}.row .shrink{flex:0 0 auto}
+button{padding:13px 16px;border-radius:14px;border:0;font-size:15px;font-weight:700;cursor:pointer;background:linear-gradient(135deg,#22c55e,#16a34a);color:#fff;box-shadow:0 8px 18px #16a34a44}
+button:active{transform:scale(.98)}
+button.sec{background:#efeafd;color:#4c1d95;box-shadow:none}
+button.ghost{background:#f1f0f8;color:var(--ink);box-shadow:none}
+button.wide{width:100%}
+.stack{display:grid;gap:10px}
+#alerta{display:none;background:linear-gradient(135deg,#7f1d1d,#991b1b);color:#fff;border:1px solid #f87171;padding:14px 16px;border-radius:18px;margin:12px 0;font-weight:600;box-shadow:0 14px 30px #0006}
+/* membros */
+.members{display:flex;gap:14px;overflow-x:auto;padding:6px 2px 2px;scrollbar-width:none}
+.members::-webkit-scrollbar{display:none}
+.member{text-align:center;min-width:64px}
+.avatar{width:54px;height:54px;border-radius:50%;margin:0 auto;display:grid;place-items:center;color:#fff;font-weight:800;font-size:20px;border:3px solid #fff;box-shadow:0 8px 18px #0003}
+.member span{display:block;font-size:12px;font-weight:700;margin-top:5px;max-width:72px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.member small{color:var(--mut);font-size:11px}
+/* hoje */
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.stat{border-radius:18px;padding:14px 10px;text-align:center;color:#fff}
+.stat b{font-size:26px;display:block}.stat span{font-size:12px;font-weight:700;opacity:.92}
+.s-amber{background:linear-gradient(135deg,#f59e0b,#d97706)}.s-green{background:linear-gradient(135deg,#22c55e,#15803d)}.s-red{background:linear-gradient(135deg,#ef4444,#b91c1c)}
+.ev{display:flex;gap:12px;align-items:flex-start;padding:12px;border-radius:16px;margin:8px 0;color:#fff;box-shadow:0 8px 18px #0002}
+.ev .hora{font-weight:800;font-size:14px;background:#ffffff2e;border-radius:10px;padding:6px 8px;white-space:nowrap}
+.ev b{display:block;font-size:16px}.ev small{opacity:.9}
+.empty{color:var(--mut);text-align:center;padding:18px 8px;font-size:14px}
+/* calendário */
+.cal-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px}
+.cal-head b{font-size:18px;text-transform:capitalize}
+.cal-head button{padding:8px 14px;border-radius:12px}
+.dow,.grid{display:grid;grid-template-columns:repeat(7,1fr);gap:5px;text-align:center}
+.dow span{font-size:11px;font-weight:800;color:var(--mut);text-transform:uppercase;padding:4px 0}
+.day{aspect-ratio:1;border-radius:13px;display:flex;flex-direction:column;align-items:center;justify-content:center;font-weight:700;font-size:15px;cursor:pointer;background:#f6f4fd;border:2px solid transparent}
+.day.out{opacity:.32}.day.today{border-color:var(--cyan)}
+.day.sel{background:linear-gradient(135deg,#38bdf8,#7c3aed);color:#fff;box-shadow:0 8px 16px #7c3aed55}
+.dots{display:flex;gap:3px;height:7px;margin-top:2px}
+.dot{width:7px;height:7px;border-radius:50%}
+/* lista */
+.resumo{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}
+.resumo span{background:#f1eefe;padding:7px 12px;border-radius:999px;font-size:13px;font-weight:700}
+ul{list-style:none;padding:0;margin:0}
+li.item{padding:13px 12px;border:1.5px solid var(--line);border-radius:18px;margin:9px 0;background:#fff}
+li.item .nome{font-size:17px;font-weight:700}
+li.item.comprado{background:#f0fdf4;border-color:#bbf7d0}
+li.item.comprado .nome{text-decoration:line-through;opacity:.55}
+li.item.nao_achei{background:#fef2f2;border-color:#fecaca}
+li.item.nao_achei .nome{color:#b91c1c}
+.quem{font-size:12.5px;color:var(--mut);margin-top:7px;display:flex;align-items:center;gap:6px}
+.quem i{width:20px;height:20px;border-radius:50%;display:inline-grid;place-items:center;color:#fff;font-size:11px;font-weight:800;font-style:normal}
+.sts{display:flex;gap:6px;margin-top:9px}
+button.st{flex:1;padding:9px 4px;font-size:13px;border-radius:11px;background:#f1f0f8;color:var(--mut);box-shadow:none}
+button.st.on-falta{background:#f59e0b;color:#fff}
+button.st.on-comprado{background:#22c55e;color:#fff}
 button.st.on-nao_achei{background:#ef4444;color:#fff}
-.card{background:#16213a;padding:16px;border-radius:16px;margin:12px 0}
-ul{list-style:none;padding:0}
-li.item{padding:12px 0;border-bottom:1px solid #26365e}
-li.item .nome{font-size:18px;font-weight:600}
-li.item.comprado .nome{text-decoration:line-through;opacity:.6}
-li.item.nao_achei .nome{color:#fca5a5}
-.quem{font-size:13px;opacity:.75;margin-top:4px}
-.resumo{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0}
-.resumo span{background:#0b1220;padding:6px 10px;border-radius:999px;font-size:14px}
-#alerta{display:none;background:#7f1d1d;border:1px solid #ef4444;padding:14px;border-radius:14px;margin:12px 0;font-weight:600}
-.msg{padding:10px 0;border-bottom:1px solid #26365e}
-.msg .meta{font-size:13px;opacity:.75}
-.msg.alerta,.msg.nao_achei{color:#fecaca}
-.msg.comprado{color:#bbf7d0}
+.msg{padding:11px 12px;border-radius:15px;background:#f6f4fd;margin:8px 0}
+.msg .meta{font-size:12px;color:var(--mut);margin-top:3px}
+.msg.alerta,.msg.nao_achei{background:#fef2f2}.msg.comprado{background:#f0fdf4}
+.quick{display:flex;gap:7px;flex-wrap:wrap}.quick button{padding:10px 12px;font-size:13.5px}
+.codebox{display:flex;align-items:center;justify-content:space-between;gap:10px;background:linear-gradient(135deg,#1e1b4b,#312e81);color:#fff;border-radius:18px;padding:15px}
+.codebox b{font-size:24px;letter-spacing:.18em}
+.codebox small{display:block;opacity:.8;letter-spacing:0}
+/* abas */
+nav.tabs{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(10px + env(safe-area-inset-bottom));width:min(680px,calc(100% - 20px));
+display:grid;grid-template-columns:repeat(4,1fr);gap:4px;background:rgba(20,14,52,.92);backdrop-filter:blur(14px);border:1px solid #ffffff2a;border-radius:22px;padding:7px;box-shadow:0 20px 44px #0009;z-index:50}
+nav.tabs button{background:transparent;color:#cfc9ee;box-shadow:none;padding:9px 2px;border-radius:16px;font-size:12.5px;display:grid;gap:1px;place-items:center}
+nav.tabs button .ic{font-size:20px;line-height:1}
+nav.tabs button.on{background:linear-gradient(135deg,#38bdf8,#7c3aed);color:#fff}
+section.tab{display:none}section.tab.on{display:block;animation:fade .22s ease}
+@keyframes fade{from{opacity:0;transform:translateY(6px)}to{opacity:1}}
+@media(min-width:700px){.wrap{padding-top:26px}}
 </style></head><body>
-<h1>🏠 Família Pro</h1>
-<p>Calendário da família + lista de compras em tempo real. Teste 15 dias grátis, depois R$ 14,90/mês.</p>
+<div class="wrap">
+<header class="top"><div class="logo">🏠</div><div><h1>Família Pro</h1><p id="topSub">Calendário e lista de toda a família</p></div></header>
 <div id="alerta" role="alert"></div>
 
-<div id="auth" class="card">
-  <input id="myName" placeholder="Seu nome (ex.: Gleysson)">
-  <input id="email" placeholder="E-mail"><input id="pass" type="password" placeholder="Senha">
-  <button onclick="login()">Entrar</button><button onclick="signup()">Criar conta</button>
+<!-- LOGIN -->
+<div id="auth">
+  <div class="hero"><h2>Um calendário<br><span class="grad">para toda a família</span></h2>
+  <p>Mais organização, menos sobrecarga mental. Eventos, lista de compras em tempo real e alertas — todo mundo na mesma página.</p></div>
+  <div class="card"><div class="stack">
+    <input id="myName" placeholder="Seu nome (ex.: Gleysson)" autocomplete="name">
+    <input id="email" placeholder="E-mail" type="email" autocomplete="email">
+    <input id="pass" type="password" placeholder="Senha" autocomplete="current-password">
+    <button class="wide" onclick="login()">Entrar</button>
+    <button class="wide sec" onclick="signup()">Criar conta — 15 dias grátis</button>
+    <p class="sub" style="text-align:center;margin:0">Depois R$ 14,90/mês para a família toda.</p>
+  </div></div>
 </div>
 
+<!-- APP -->
 <div id="app" style="display:none">
-  <div class="card">
-    <input id="myName2" placeholder="Seu nome (quem marca)">
-    <button class="sec" onclick="saveName()">Salvar nome</button>
-    <button class="sec" onclick="enableAlerts()">🔔 Ativar alertas</button>
-    <br>
-    <input id="famName" placeholder="Nome da família"><button onclick="createFamily()">Criar família</button>
-    <input id="code" placeholder="Código convite"><button onclick="joinFamily()">Entrar com código</button>
-    <p id="famInfo"></p>
-  </div>
 
-  <div class="card">
-    <h2>🛒 Lista de compras (tempo real)</h2>
-    <p>Todo mundo no mercado marca ao mesmo tempo: o que comprou, o que não achou e o que ainda falta — com o nome de quem marcou.</p>
-    <div class="resumo" id="resumo"></div>
-    <input id="item" placeholder="Item"><input id="qty" placeholder="Qtd">
-    <button onclick="addItem()">Adicionar</button>
-    <ul id="items"></ul>
-  </div>
+  <section class="tab on" id="tab-hoje">
+    <div class="card"><h3 id="ola">Olá 👋</h3><p class="sub" id="famInfo">Crie ou entre numa família na aba Família.</p>
+      <div class="members" id="membersHoje"></div></div>
+    <div class="card"><h3>🛒 Compras de hoje</h3><p class="sub">Atualiza na hora para todo mundo.</p>
+      <div class="stats" id="statsHoje"></div>
+      <button class="wide sec" style="margin-top:12px" onclick="goTab('lista')">Abrir lista de compras</button></div>
+    <div class="card"><h3>📅 Eventos de hoje</h3><div id="evHoje"></div>
+      <button class="wide sec" style="margin-top:10px" onclick="goTab('cal')">Ver calendário</button></div>
+    <div class="card"><h3>🔔 Últimos alertas</h3><div id="msgHoje"></div></div>
+  </section>
 
-  <div class="card">
-    <h2>💬 Mensagens e alertas da família</h2>
-    <input id="msgBody" placeholder="Ex.: Não achei o leite, pega outro?" style="width:min(420px,90%)">
-    <button onclick="sendMessage()">Enviar</button>
-    <br>
-    <button class="sec" onclick="quickAlert('Cheguei no mercado 🛒')">Cheguei no mercado</button>
-    <button class="sec" onclick="quickAlert('Acabou aqui em casa, adiciona na lista 🙏')">Acabou aqui</button>
-    <button class="sec" onclick="quickAlert('Terminei as compras ✅')">Terminei</button>
-    <div id="messages"></div>
-  </div>
+  <section class="tab" id="tab-cal">
+    <div class="card">
+      <div class="cal-head"><button class="ghost" onclick="moveMonth(-1)">‹</button><b id="calTitle"></b><button class="ghost" onclick="moveMonth(1)">›</button></div>
+      <div class="dow"><span>Dom</span><span>Seg</span><span>Ter</span><span>Qua</span><span>Qui</span><span>Sex</span><span>Sáb</span></div>
+      <div class="grid" id="calGrid"></div>
+    </div>
+    <div class="card"><h3 id="selTitle">Eventos</h3><div id="evSel"></div></div>
+    <div class="card"><h3>➕ Novo evento</h3><p class="sub">Escola, médico, aniversário, compromisso — cada pessoa com sua cor.</p>
+      <div class="stack">
+        <input id="evTitle" placeholder="Evento (ex.: Levar Tom para a escola)">
+        <input id="evDate" type="datetime-local">
+        <button class="wide" onclick="addEvent()">Adicionar ao calendário</button>
+      </div></div>
+  </section>
 
-  <div class="card">
-    <h2>📅 Calendário</h2>
-    <input id="evTitle" placeholder="Evento"><input id="evDate" type="datetime-local">
-    <button onclick="addEvent()">Adicionar</button>
-    <ul id="events"></ul>
-  </div>
-  <button onclick="sb.auth.signOut();location.reload()">Sair</button>
+  <section class="tab" id="tab-lista">
+    <div class="card"><h3>🛒 Lista de compras</h3>
+      <p class="sub">Todo mundo no mercado marca ao mesmo tempo: o que comprou, o que não achou e o que ainda falta — com o nome de quem marcou.</p>
+      <div class="resumo" id="resumo"></div>
+      <div class="stack">
+        <div class="row"><input id="item" placeholder="Item (ex.: Leite)"><input id="qty" placeholder="Qtd" style="flex:0 0 92px"></div>
+        <button class="wide" onclick="addItem()">Adicionar item</button>
+      </div>
+      <ul id="items"></ul></div>
+    <div class="card"><h3>💬 Mensagens e alertas</h3>
+      <div class="stack">
+        <input id="msgBody" placeholder="Ex.: Não achei o leite, pega outro?">
+        <button class="wide" onclick="sendMessage()">Enviar para a família</button>
+        <div class="quick">
+          <button class="sec" onclick="quickAlert('Cheguei no mercado 🛒')">Cheguei no mercado</button>
+          <button class="sec" onclick="quickAlert('Acabou aqui em casa, adiciona na lista 🙏')">Acabou aqui</button>
+          <button class="sec" onclick="quickAlert('Terminei as compras ✅')">Terminei</button>
+        </div>
+      </div>
+      <div id="messages" style="margin-top:10px"></div></div>
+  </section>
+
+  <section class="tab" id="tab-familia">
+    <div class="card"><h3>👨‍👩‍👧 Minha família</h3><p class="sub" id="famInfo2"></p>
+      <div class="members" id="membersFam"></div>
+      <div id="codeBox" style="margin-top:12px"></div></div>
+    <div class="card"><h3>Seu perfil</h3><div class="stack">
+      <div class="row"><input id="myName2" placeholder="Seu nome (quem marca)"><button class="sec shrink" onclick="saveName()">Salvar</button></div>
+      <button class="ghost wide" onclick="enableAlerts()">🔔 Ativar alertas neste aparelho</button>
+    </div></div>
+    <div class="card"><h3>Criar ou entrar numa família</h3><div class="stack">
+      <div class="row"><input id="famName" placeholder="Nome da família"><button class="shrink" onclick="createFamily()">Criar</button></div>
+      <div class="row"><input id="code" placeholder="Código convite" style="text-transform:uppercase"><button class="shrink" onclick="joinFamily()">Entrar</button></div>
+    </div></div>
+    <button class="ghost wide" onclick="sb.auth.signOut();location.reload()">Sair da conta</button>
+  </section>
+
+  <nav class="tabs">
+    <button class="on" data-tab="hoje" onclick="goTab('hoje')"><span class="ic">🏠</span>Hoje</button>
+    <button data-tab="cal" onclick="goTab('cal')"><span class="ic">📅</span>Calendário</button>
+    <button data-tab="lista" onclick="goTab('lista')"><span class="ic">🛒</span>Lista</button>
+    <button data-tab="familia" onclick="goTab('familia')"><span class="ic">👨‍👩‍👧</span>Família</button>
+  </nav>
+</div>
 </div>
 
 <script>
@@ -82,14 +190,27 @@ const SUPABASE_URL = window.SUPABASE_URL || "https://zcrzliodqslloqfvfitw.supaba
 const SUPABASE_ANON = window.SUPABASE_ANON || "sb_publishable_80I0IyIDYupon8cWX7mctA_HSZJIhPO";
 const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON);
 let family = null, me = null, channel = null;
+let itemsCache = [], eventsCache = [], membersCache = [], msgsCache = [];
+let calCursor = new Date(); calCursor.setDate(1);
+let selectedDay = new Date();
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const PALETTE = ["#ef4444","#f59e0b","#22c55e","#06b6d4","#3b82f6","#7c3aed","#db2777","#0d9488"];
+const colorOf = key => { let h=0; for (const c of String(key||"?")) h=(h*31+c.charCodeAt(0))>>>0; return PALETTE[h%PALETTE.length]; };
 const STATUS = {
   falta:     {label:"🛒 Falta",      verbo:"ainda falta"},
   comprado:  {label:"✅ Comprado",   verbo:"comprou"},
   nao_achei: {label:"❌ Não achei",  verbo:"não achou"}
 };
+const sameDay = (a,b) => a.getFullYear()===b.getFullYear() && a.getMonth()===b.getMonth() && a.getDate()===b.getDate();
+const memberName = uid => membersCache.find(m=>m.user_id===uid)?.display_name || null;
+
+function goTab(t){
+  document.querySelectorAll("section.tab").forEach(s=>s.classList.toggle("on", s.id==="tab-"+t));
+  document.querySelectorAll("nav.tabs button").forEach(b=>b.classList.toggle("on", b.dataset.tab===t));
+  window.scrollTo({top:0,behavior:"smooth"});
+}
 function myDisplayName(){
   return ($("myName2").value || $("myName").value || localStorage.getItem("familia_nome")
     || (me?.email ? me.email.split("@")[0] : "Alguém")).trim();
@@ -99,6 +220,7 @@ async function saveName(){
   localStorage.setItem("familia_nome", nome);
   $("myName").value = nome; $("myName2").value = nome;
   if (family && me) await sb.from("family_members").update({display_name:nome}).eq("family_id",family.id).eq("user_id",me.id);
+  renderAll();
 }
 async function enableAlerts(){
   if (!("Notification" in window)) return alert("Este navegador não suporta notificações.");
@@ -113,11 +235,15 @@ function showAlert(texto){
   if ("Notification" in window && Notification.permission === "granted" && document.hidden)
     new Notification("Família Pro", {body: texto});
 }
+async function copyCode(){
+  try { await navigator.clipboard.writeText(family.invite_code); showAlert("Código copiado: " + family.invite_code); }
+  catch { alert("Código convite: " + family.invite_code); }
+}
 
 async function signup(){
   localStorage.setItem("familia_nome", $("myName").value.trim());
   const {error} = await sb.auth.signUp({email:$("email").value, password:$("pass").value});
-  alert(error ? error.message : "Conta criada, confirme e-mail se pedir");
+  alert(error ? error.message : "Conta criada! Confirme o e-mail e entre.");
 }
 async function login(){
   localStorage.setItem("familia_nome", $("myName").value.trim());
@@ -137,27 +263,27 @@ async function init(){
     if (data[0].display_name && !nome) $("myName2").value = data[0].display_name;
     await saveName();
     show();
-  }
+  } else { goTab("familia"); renderAll(); }
 }
 async function createFamily(){
   const {data, error} = await sb.from("families")
     .insert({name:$("famName").value || "Minha família", owner_id:me.id}).select().single();
   if (error) return alert(error.message);
   await sb.from("family_members").insert({family_id:data.id, user_id:me.id, role:"owner", display_name:myDisplayName()});
-  family = data; show();
+  family = data; show(); goTab("hoje");
 }
 async function joinFamily(){
   const {error} = await sb.rpc("join_family", {code:$("code").value});
   if (error) return alert(error.message);
-  init();
+  await init(); goTab("hoje");
 }
 function show(){
-  $("famInfo").textContent = `${family.name} • Código convite: ${family.invite_code} • Trial até ${new Date(family.trial_ends_at).toLocaleDateString("pt-BR")}`;
   load();
   if (channel) sb.removeChannel(channel);
   channel = sb.channel("familia-" + family.id)
     .on("postgres_changes", {event:"*", schema:"public", table:"shopping_items", filter:`family_id=eq.${family.id}`}, load)
     .on("postgres_changes", {event:"*", schema:"public", table:"events", filter:`family_id=eq.${family.id}`}, load)
+    .on("postgres_changes", {event:"*", schema:"public", table:"family_members", filter:`family_id=eq.${family.id}`}, load)
     .on("postgres_changes", {event:"INSERT", schema:"public", table:"family_messages", filter:`family_id=eq.${family.id}`}, payload => {
       const m = payload.new;
       if (m.user_id !== me.id) showAlert(`${m.author_name || "Família"}: ${m.body}`);
@@ -167,51 +293,98 @@ function show(){
 }
 async function load(){
   if (!family) return;
-  const {data:items} = await sb.from("shopping_items").select("*").eq("family_id", family.id).order("created_at");
-  const lista = items || [];
-  const conta = s => lista.filter(i => (i.status || (i.done ? "comprado" : "falta")) === s).length;
+  const [it, ev, mb, ms] = await Promise.all([
+    sb.from("shopping_items").select("*").eq("family_id", family.id).order("created_at"),
+    sb.from("events").select("*").eq("family_id", family.id).order("starts_at"),
+    sb.from("family_members").select("*").eq("family_id", family.id),
+    sb.from("family_messages").select("*").eq("family_id", family.id).order("created_at",{ascending:false}).limit(50)
+  ]);
+  itemsCache = it.data || []; eventsCache = ev.data || [];
+  membersCache = mb.data || []; msgsCache = ms.data || [];
+  renderAll();
+}
+function renderMembers(el){
+  const list = membersCache.length ? membersCache : (me ? [{user_id:me.id, display_name:myDisplayName(), role:"owner"}] : []);
+  el.innerHTML = list.map(m => {
+    const nome = m.display_name || (m.user_id===me?.id ? myDisplayName() : "Família");
+    return `<div class="member"><div class="avatar" style="background:${colorOf(m.user_id)}">${esc(nome.trim()[0]?.toUpperCase()||"?")}</div><span>${esc(nome)}</span><small>${m.role==="owner"?"admin":"membro"}</small></div>`;
+  }).join("");
+}
+function evCard(e){
+  const d = new Date(e.starts_at), cor = colorOf(e.created_by || e.title), quem = memberName(e.created_by);
+  return `<div class="ev" style="background:linear-gradient(135deg,${cor},${cor}cc)">
+    <div class="hora">${d.toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit"})}</div>
+    <div><b>${esc(e.title)}</b><small>${d.toLocaleDateString("pt-BR",{weekday:"short",day:"2-digit",month:"short"})}${quem?" • "+esc(quem):""}${e.notes?" • "+esc(e.notes):""}</small></div></div>`;
+}
+function renderCalendar(){
+  const y = calCursor.getFullYear(), mo = calCursor.getMonth();
+  $("calTitle").textContent = calCursor.toLocaleDateString("pt-BR",{month:"long",year:"numeric"});
+  const first = new Date(y, mo, 1), start = new Date(y, mo, 1 - first.getDay()), hoje = new Date();
+  let html = "";
+  for (let i=0;i<42;i++){
+    const d = new Date(start); d.setDate(start.getDate()+i);
+    const evs = eventsCache.filter(e=>sameDay(new Date(e.starts_at), d));
+    const dots = evs.slice(0,4).map(e=>`<i class="dot" style="background:${sameDay(d,selectedDay)?"#fff":colorOf(e.created_by||e.title)}"></i>`).join("");
+    html += `<div class="day ${d.getMonth()!==mo?"out":""} ${sameDay(d,hoje)?"today":""} ${sameDay(d,selectedDay)?"sel":""}"
+      onclick="pickDay(${d.getFullYear()},${d.getMonth()},${d.getDate()})">${d.getDate()}<span class="dots">${dots}</span></div>`;
+  }
+  $("calGrid").innerHTML = html;
+  $("selTitle").textContent = "📅 " + selectedDay.toLocaleDateString("pt-BR",{weekday:"long",day:"2-digit",month:"long"});
+  const sel = eventsCache.filter(e=>sameDay(new Date(e.starts_at), selectedDay));
+  $("evSel").innerHTML = sel.map(evCard).join("") || `<div class="empty">Nenhum evento neste dia. Adicione abaixo 👇</div>`;
+  const d = new Date(selectedDay); d.setHours(9,0,0,0);
+  if (!$("evDate").value) $("evDate").value = d.toISOString().slice(0,16);
+}
+function pickDay(y,m,d){ selectedDay = new Date(y,m,d); calCursor = new Date(y,m,1); $("evDate").value=""; renderCalendar(); }
+function moveMonth(n){ calCursor.setMonth(calCursor.getMonth()+n); renderCalendar(); }
+function renderAll(){
+  const nome = myDisplayName();
+  $("ola").textContent = `Olá, ${nome.split(" ")[0]} 👋`;
+  if (family){
+    const info = `${family.name} • trial até ${new Date(family.trial_ends_at).toLocaleDateString("pt-BR")}`;
+    $("famInfo").textContent = info; $("famInfo2").textContent = info;
+    $("topSub").textContent = family.name;
+    $("codeBox").innerHTML = `<div class="codebox"><div><small>Código convite da família</small><b>${esc(family.invite_code)}</b></div><button class="sec" onclick="copyCode()">Copiar</button></div>`;
+  }
+  renderMembers($("membersHoje")); renderMembers($("membersFam"));
+  const conta = s => itemsCache.filter(i => (i.status || (i.done ? "comprado" : "falta")) === s).length;
+  $("statsHoje").innerHTML =
+    `<div class="stat s-amber"><b>${conta("falta")}</b><span>🛒 Falta</span></div>` +
+    `<div class="stat s-green"><b>${conta("comprado")}</b><span>✅ Comprado</span></div>` +
+    `<div class="stat s-red"><b>${conta("nao_achei")}</b><span>❌ Não achei</span></div>`;
   $("resumo").innerHTML =
-    `<span>🛒 Falta: <b>${conta("falta")}</b></span>` +
-    `<span>✅ Comprado: <b>${conta("comprado")}</b></span>` +
-    `<span>❌ Não achei: <b>${conta("nao_achei")}</b></span>`;
-  $("items").innerHTML = lista.map(i => {
+    `<span>🛒 Falta: ${conta("falta")}</span><span>✅ Comprado: ${conta("comprado")}</span><span>❌ Não achei: ${conta("nao_achei")}</span>`;
+  const hoje = new Date();
+  const evH = eventsCache.filter(e=>sameDay(new Date(e.starts_at), hoje));
+  $("evHoje").innerHTML = evH.map(evCard).join("") || `<div class="empty">Nenhum evento hoje 🎉</div>`;
+  const msgHtml = m => `<div class="msg ${esc(m.kind)}"><div>${esc(m.body)}</div>
+    <div class="meta">${esc(m.author_name || "Família")} • ${new Date(m.created_at).toLocaleString("pt-BR",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"})}</div></div>`;
+  $("messages").innerHTML = msgsCache.map(msgHtml).join("") || `<div class="empty">Nenhuma mensagem ainda.</div>`;
+  $("msgHoje").innerHTML = msgsCache.slice(0,3).map(msgHtml).join("") || `<div class="empty">Nenhum alerta ainda.</div>`;
+  $("items").innerHTML = itemsCache.map(i => {
     const st = i.status || (i.done ? "comprado" : "falta");
     const quem = i.marked_by_name
-      ? `<div class="quem">${esc(i.marked_by_name)} ${STATUS[st].verbo}${i.marked_at ? " • " + new Date(i.marked_at).toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit"}) : ""}</div>`
-      : "";
+      ? `<div class="quem"><i style="background:${colorOf(i.marked_by||i.marked_by_name)}">${esc(i.marked_by_name.trim()[0]?.toUpperCase()||"?")}</i>${esc(i.marked_by_name)} ${STATUS[st].verbo}${i.marked_at ? " • " + new Date(i.marked_at).toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit"}) : ""}</div>` : "";
     const botoes = Object.keys(STATUS).map(s =>
       `<button class="st ${st === s ? "on-" + s : ""}" onclick="setStatus('${i.id}','${s}')">${STATUS[s].label}</button>`).join("");
-    return `<li class="item ${st}"><span class="nome">${esc(i.name)} ${esc(i.qty || "")}</span><br>${botoes}${quem}</li>`;
-  }).join("") || "<li>Nenhum item ainda.</li>";
-
-  const {data:msgs} = await sb.from("family_messages").select("*").eq("family_id", family.id)
-    .order("created_at", {ascending:false}).limit(50);
-  $("messages").innerHTML = (msgs || []).map(m =>
-    `<div class="msg ${esc(m.kind)}"><div>${esc(m.body)}</div>` +
-    `<div class="meta">${esc(m.author_name || "Família")} • ${new Date(m.created_at).toLocaleString("pt-BR")}</div></div>`
-  ).join("") || "<p>Nenhuma mensagem ainda.</p>";
-
-  const {data:evs} = await sb.from("events").select("*").eq("family_id", family.id).order("starts_at");
-  $("events").innerHTML = (evs || []).map(e =>
-    `<li>${new Date(e.starts_at).toLocaleString("pt-BR")} — ${esc(e.title)}</li>`).join("");
+    return `<li class="item ${st}"><span class="nome">${esc(i.name)}${i.qty ? " · " + esc(i.qty) : ""}</span><div class="sts">${botoes}</div>${quem}</li>`;
+  }).join("") || `<li class="empty">Nenhum item ainda. Adicione o primeiro ☝️</li>`;
+  renderCalendar();
 }
 async function addItem(){
-  if (!family || !$("item").value.trim()) return;
-  await sb.from("shopping_items").insert({family_id:family.id, name:$("item").value.trim(), qty:$("qty").value, status:"falta", created_by:me.id});
-  $("item").value = ""; $("qty").value = "";
-  load();
+  if (!family) return alert("Crie ou entre numa família primeiro (aba Família).");
+  if (!$("item").value.trim()) return;
+  const {error} = await sb.from("shopping_items").insert({family_id:family.id, name:$("item").value.trim(), qty:$("qty").value, status:"falta", created_by:me.id});
+  if (error) return alert(error.message);
+  $("item").value = ""; $("qty").value = ""; load();
 }
 async function setStatus(id, status){
-  const nome = myDisplayName();
   const {data:item, error} = await sb.from("shopping_items")
-    .update({status, marked_by:me.id, marked_by_name:nome, marked_at:new Date().toISOString()})
+    .update({status, marked_by:me.id, marked_by_name:myDisplayName(), marked_at:new Date().toISOString()})
     .eq("id", id).select().single();
   if (error) return alert(error.message);
-  // Não achou / comprou vira alerta para a família inteira, na hora
-  if (status === "nao_achei")
-    await postMessage(`❌ Não achei: ${item.name}${item.qty ? " (" + item.qty + ")" : ""}`, "nao_achei", id);
-  else if (status === "comprado")
-    await postMessage(`✅ Comprei: ${item.name}${item.qty ? " (" + item.qty + ")" : ""}`, "comprado", id);
+  if (status === "nao_achei") await postMessage(`❌ Não achei: ${item.name}${item.qty ? " (" + item.qty + ")" : ""}`, "nao_achei", id);
+  else if (status === "comprado") await postMessage(`✅ Comprei: ${item.name}${item.qty ? " (" + item.qty + ")" : ""}`, "comprado", id);
   load();
 }
 async function postMessage(body, kind = "mensagem", itemId = null){
@@ -222,20 +395,18 @@ async function postMessage(body, kind = "mensagem", itemId = null){
   });
   if (error) alert(error.message);
 }
-async function sendMessage(){
-  await postMessage($("msgBody").value, "mensagem");
-  $("msgBody").value = "";
-  load();
-}
-async function quickAlert(texto){
-  await postMessage(texto, "alerta");
-  load();
-}
+async function sendMessage(){ await postMessage($("msgBody").value, "mensagem"); $("msgBody").value = ""; load(); }
+async function quickAlert(texto){ await postMessage(texto, "alerta"); load(); }
 async function addEvent(){
-  if (!family) return;
-  await sb.from("events").insert({family_id:family.id, title:$("evTitle").value, starts_at:$("evDate").value, created_by:me.id});
-  load();
+  if (!family) return alert("Crie ou entre numa família primeiro (aba Família).");
+  if (!$("evTitle").value.trim() || !$("evDate").value) return alert("Preencha evento e data/hora.");
+  const {error} = await sb.from("events").insert({family_id:family.id, title:$("evTitle").value.trim(), starts_at:new Date($("evDate").value).toISOString(), created_by:me.id});
+  if (error) return alert(error.message);
+  selectedDay = new Date($("evDate").value); calCursor = new Date(selectedDay.getFullYear(), selectedDay.getMonth(), 1);
+  $("evTitle").value = ""; $("evDate").value = ""; load();
 }
 $("msgBody")?.addEventListener("keydown", e => { if (e.key === "Enter") sendMessage(); });
+$("item")?.addEventListener("keydown", e => { if (e.key === "Enter") addItem(); });
+renderCalendar();
 init();
 </script></body></html>
