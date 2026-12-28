@@ -5,7 +5,7 @@
 <link rel="manifest" href="/manifest.webmanifest"><link rel="icon" href="/icon.svg">
 <link rel="apple-touch-icon" href="/icon.svg"><meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<script src="/config.js?v=20261228-push4"></script>
+<script src="/config.js?v=20261228-push5"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <style>
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -418,10 +418,11 @@ const b64urlToBytes = s => {
   return Uint8Array.from(raw, c => c.charCodeAt(0));
 };
 async function callPush(action, extra={}){
-  // Chamada DIRETA (sem sb.functions.invoke): action vai na URL e no corpo.
-  // O invoke antigo chegava no servidor sem action e voltava
-  // "family_id or user_id required" da função velha.
-  const qs = new URLSearchParams({action, v:"4", _:String(Date.now()), ...extra});
+  // v5: app e servidor alinhados em action=config|send. "send" cobre teste
+  // (test:true, sem message_id) e mensagem (message_id). O servidor v5 também
+  // aceita os aliases antigos test/message. Extra vai só no corpo (não na URL).
+  const qs = new URLSearchParams({action, v:"5", _:String(Date.now())});
+  if (extra.message_id) qs.set("message_id", extra.message_id);
   const headers = {apikey:SUPABASE_ANON};
   let opts = {method:"GET", headers, cache:"no-store"};
   if (action !== "config") {
@@ -486,7 +487,7 @@ async function enableAlerts(){
 async function testPush(){
   if (Notification.permission !== "granted") return enableAlerts();
   if (!await subscribePush(true)) return;
-  const {data, error, status} = await callPush("test");
+  const {data, error, status} = await callPush("send", {test:true, user_id:me?.id, family_id:family?.id, title:"Família Pro 🔔", body:"Alerta de teste: chegou com o app fechado ✅"});
   if (error || !data?.ok) return alert("Teste não enviado: HTTP " + status + " " + (data?.error || error?.message || "") + (data?.version ? " (" + data.version + ")" : ""));
   alert("Teste enviado 📲 Feche o app: a notificação chega em segundos.");
 }
@@ -687,7 +688,7 @@ async function installApp(){
   await deferredInstall.userChoice.catch(() => {});
   deferredInstall = null; $("btnInstall").style.display = "none";
 }
-if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js?v=20261228-push4", {updateViaCache:"none"}).then(r => r.update()).catch(() => {});
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js?v=20261228-push5", {updateViaCache:"none"}).then(r => r.update()).catch(() => {});
 async function joinFamily(){
   const code = normalizeInvite($("code").value);
   if (!code) return alert("Digite o código convite.");
@@ -847,7 +848,7 @@ async function postMessage(body, kind = "mensagem", itemId = null){
   }).select("id").single();
   if (error) { alert(error.message); return; }
   // Push com app fechado para os outros membros (falha aqui não trava a mensagem).
-  if (msg?.id) callPush("message", {message_id:msg.id}).catch(() => {});
+  if (msg?.id) callPush("send", {message_id:msg.id, family_id:family.id, user_id:me.id, title:"🔔 Família Pro", body:`${myDisplayName()}: ${body.trim()}`.slice(0,180)}).catch(() => {});
 }
 async function sendMessage(){ await postMessage($("msgBody").value, "mensagem"); $("msgBody").value = ""; load(); }
 async function quickAlert(texto){ await postMessage(texto, "alerta"); load(); }

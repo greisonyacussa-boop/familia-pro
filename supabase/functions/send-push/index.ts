@@ -11,9 +11,11 @@
 // Modos (POST):
 //   {action:"config"}     -> {configured, publicKey, version} (sem login)
 //   GET ?action=config    -> idem (teste rápido no navegador p/ conferir deploy)
-//   {action:"test"}       -> push de teste para os aparelhos do próprio usuário
-//   {message_id:"..."}    -> push da mensagem/alerta para os OUTROS membros
+//   {action:"send", test:true, user_id, family_id} -> teste p/ o próprio usuário
+//   {action:"send", message_id, family_id, user_id} -> push p/ os OUTROS membros
+//   Aliases aceitos: {action:"test"} e {action:"message", message_id} (app antigo).
 //
+// v5 (28/12): app+servidor alinhados em send; servidor aceita test/send/message.
 // v4 (28/12): app chama direto com action na URL+corpo (invoke antigo perdia action).
 // v3 (28/12): config antes da autenticação, secrets com trim/validação sem
 // derrubar a função, chaves novas do Supabase (publishable/secret) aceitas,
@@ -23,7 +25,7 @@ import { createClient } from "jsr:@supabase/supabase-js@2";
 // @ts-ignore: pacote npm sem tipos no Deno
 import webpush from "npm:web-push@3.6.7";
 
-const VERSION = "familia-pro-push-v4";
+const VERSION = "familia-pro-push-v5";
 
 const cors = {
   "access-control-allow-origin": "*",
@@ -158,7 +160,17 @@ Deno.serve(async (req) => {
   );
   const sb = createClient(env("SUPABASE_URL"), serviceKey);
 
-  if (action === "test") {
+  const messageIdEarly = String(body.message_id || url.searchParams.get("message_id") || "");
+  const ehTeste = action === "test" || (action === "send" && !messageIdEarly);
+  const ehMensagem = action === "message" || (action === "send" && !!messageIdEarly) || (!action && !!messageIdEarly);
+  if (!ehTeste && !ehMensagem) {
+    return json({ ok: false, error: "Ação inválida. Use action=config, action=send, action=test ou action=message." }, 400);
+  }
+  if (ehTeste) {
+    // send de teste só para si mesmo: user_id divergente não vira spam p/ outro.
+    if (body.user_id && String(body.user_id) !== user.id) {
+      return json({ ok: false, error: "user_id_mismatch" }, 403);
+    }
     const { data: subs } = await sb.from("push_subscriptions")
       .select("id,endpoint,p256dh,auth").eq("user_id", user.id);
     if (!subs?.length) return json({ ok: false, error: "no_subscription" }, 404);
@@ -171,8 +183,8 @@ Deno.serve(async (req) => {
     return json({ ok: r.sent > 0, ...r });
   }
 
-  const messageId = String(body.message_id || url.searchParams.get("message_id") || "");
-  if (!messageId) return json({ ok: false, error: "action_or_message_id_required" }, 400);
+  const messageId = messageIdEarly;
+  if (!messageId) return json({ ok: false, error: "message_id_required" }, 400);
 
   const { data: msg } = await sb.from("family_messages")
     .select("id,family_id,user_id,author_name,kind,body,push_sent_at")
