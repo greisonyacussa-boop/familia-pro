@@ -15,6 +15,15 @@
 //   {action:"send", message_id, family_id, user_id} -> push p/ os OUTROS membros
 //   Aliases aceitos: {action:"test"} e {action:"message", message_id} (app antigo).
 //
+// v10 (28/12): push entre membros diagnosticável e sem falha silenciosa.
+//   - NÃO marca push_sent_at antes de enviar: só marca se >=1 aparelho
+//     aceitou; sem inscrição/falha total fica pendente p/ nova tentativa.
+//   - Inscrição com VAPID antigo (401/403) ou expirada (404/410) é removida
+//     e contada; resposta traz recipients/subscriptions/sent/failed/removed.
+//   - Erros de banco aparecem (antes eram ignorados e viravam sent:0).
+//   - config traz fingerprint da chave pública p/ provar estabilidade.
+//     A chave vem SÓ dos secrets; nunca gerar par novo na função (trocar a
+//     chave invalida todas as inscrições já feitas nos aparelhos).
 // v9 (28/12): config aceita GET e POST; resposta traz version E versao.
 // v8 (28/12): autenticação robusta — valida o token via Auth API com o
 // cliente service_role (auth.getUser(token)), sem depender da anon key nem
@@ -34,7 +43,7 @@ import { createClient } from "jsr:@supabase/supabase-js@2";
 // @ts-ignore: pacote npm sem tipos no Deno
 import webpush from "npm:web-push@3.6.7";
 
-const VERSION = "familia-pro-push-v9";
+const VERSION = "familia-pro-push-v10";
 
 const cors = {
   "access-control-allow-origin": "*",
@@ -96,6 +105,15 @@ if (!VAPID_PUBLIC || !VAPID_PRIVATE) {
   }
 }
 
+// Fingerprint curto (hash) da chave pública: permite conferir se a chave
+// mudou entre deploys sem expor a chave privada. Se mudar, aparelhos já
+// inscritos precisam abrir o app e reativar (inscrição antiga não recebe).
+async function fingerprintPublica(): Promise<string> {
+  if (!VAPID_PUBLIC) return "";
+  const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(VAPID_PUBLIC));
+  return [...new Uint8Array(buf)].slice(0, 6).map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
 type Sub = { id: string; endpoint: string; p256dh: string; auth: string };
 
 async function enviarPara(
@@ -104,6 +122,7 @@ async function enviarPara(
   payload: Record<string, unknown>,
 ) {
   let sent = 0, removed = 0, failed = 0;
+  const falhas: string[] = [];
   await Promise.all(subs.map(async (s) => {
     try {
       await webpush.sendNotification(
@@ -114,16 +133,21 @@ async function enviarPara(
       sent++;
     } catch (e) {
       const code = (e as { statusCode?: number })?.statusCode;
-      if (code === 404 || code === 410) {
-        // Aparelho desinscrito/expirado: limpa para não tentar de novo.
+      // 404/410 = desinscrito/expirado. 401/403 = inscrição feita com outra
+      // chave VAPID (chave trocou depois do cadastro): também é morta, limpa
+      // p/ o aparelho se recadastrar ao abrir o app (subscribePush confere a
+      // chave e refaz a inscrição sozinho).
+      if (code === 404 || code === 410 || code === 401 || code === 403) {
         await sb.from("push_subscriptions").delete().eq("id", s.id);
         removed++;
+        falhas.push(String(code));
       } else {
         failed++;
+        falhas.push(String(code || (e as Error)?.message || "erro").slice(0, 60));
       }
     }
   }));
-  return { sent, removed, failed, total: subs.length };
+  return { sent, removed, failed, total: subs.length, falhas };
 }
 
 Deno.serve(async (req) => {
@@ -145,6 +169,8 @@ Deno.serve(async (req) => {
       ok: true,
       configured,
       publicKey: configured ? VAPID_PUBLIC : "",
+      publicKeyFingerprint: await fingerprintPublica(),
+      keySource: "env",
       ...(configured ? {} : { error: configErro || "vapid_not_configured" }),
     });
   }
@@ -234,8 +260,9 @@ Deno.serve(async (req) => {
         updated_at: new Date().toISOString(),
       }, { onConflict: "endpoint" });
     }
-    const { data: subs } = await sb.from("push_subscriptions")
+    const { data: subs, error: subsErr } = await sb.from("push_subscriptions")
       .select("id,endpoint,p256dh,auth").eq("user_id", user.id);
+    if (subsErr) return json({ ok: false, error: "subs_query_falhou: " + subsErr.message }, 500);
     if (!subs?.length) return json({ ok: false, error: "no_subscription" }, 404);
     const r = await enviarPara(sb, subs as Sub[], {
       title: "Família Pro 🔔",
@@ -249,35 +276,59 @@ Deno.serve(async (req) => {
   const messageId = messageIdEarly;
   if (!messageId) return json({ ok: false, error: "message_id_required" }, 400);
 
-  const { data: msg } = await sb.from("family_messages")
+  const { data: msg, error: msgErr } = await sb.from("family_messages")
     .select("id,family_id,user_id,author_name,kind,body,push_sent_at")
     .eq("id", messageId).maybeSingle();
+  if (msgErr) return json({ ok: false, error: "message_query_falhou: " + msgErr.message }, 500);
   if (!msg) return json({ ok: false, error: "message_not_found" }, 404);
   // Só quem enviou a mensagem dispara o push dela (anti-spam).
   if (msg.user_id !== user.id) return json({ ok: false, error: "not_author" }, 403);
-  if (msg.push_sent_at) return json({ ok: true, duplicate: true });
+  if (msg.push_sent_at) return json({ ok: true, duplicate: true, sent: 0 });
 
-  // Reivindica o envio de forma atômica: repetido não dispara duas vezes.
-  const { data: claimed } = await sb.from("family_messages")
+  // Reivindica atomicamente (chamada repetida não duplica), mas DESFAZ a
+  // marca se ninguém receber — assim dá p/ tentar de novo depois que o
+  // outro membro ativar/recadastrar o aparelho.
+  const { data: claimed, error: claimErr } = await sb.from("family_messages")
     .update({ push_sent_at: new Date().toISOString() })
     .eq("id", messageId).is("push_sent_at", null).select("id");
-  if (!claimed?.length) return json({ ok: true, duplicate: true });
+  if (claimErr) return json({ ok: false, error: "claim_falhou: " + claimErr.message }, 500);
+  if (!claimed?.length) return json({ ok: true, duplicate: true, sent: 0 });
+  const desfazerMarca = () => sb.from("family_messages")
+    .update({ push_sent_at: null }).eq("id", messageId);
 
-  const { data: members } = await sb.from("family_members")
+  const { data: members, error: memErr } = await sb.from("family_members")
     .select("user_id").eq("family_id", msg.family_id).neq("user_id", user.id);
-  const ids = (members || []).map((m: { user_id: string }) => m.user_id);
-  if (!ids.length) return json({ ok: true, sent: 0, total: 0, note: "sem_outros_membros" });
+  if (memErr) { await desfazerMarca(); return json({ ok: false, error: "members_query_falhou: " + memErr.message }, 500); }
+  const ids = [...new Set((members || []).map((m: { user_id: string }) => m.user_id))];
+  if (!ids.length) {
+    await desfazerMarca();
+    return json({ ok: false, sent: 0, recipients: 0, subscriptions: 0,
+      note: "sem_outros_membros" });
+  }
 
-  const { data: subs } = await sb.from("push_subscriptions")
-    .select("id,endpoint,p256dh,auth").in("user_id", ids);
+  const { data: subs, error: subsErr } = await sb.from("push_subscriptions")
+    .select("id,endpoint,p256dh,auth,user_id").in("user_id", ids);
+  if (subsErr) { await desfazerMarca(); return json({ ok: false, error: "subs_query_falhou: " + subsErr.message }, 500); }
+  if (!subs?.length) {
+    await desfazerMarca();
+    return json({ ok: false, sent: 0, recipients: ids.length, subscriptions: 0,
+      note: "outros_membros_sem_aparelho_cadastrado" });
+  }
   const titulo = msg.kind === "nao_achei" ? "❌ Não achei — Família Pro"
     : msg.kind === "comprado" ? "✅ Comprado — Família Pro"
+    : msg.kind === "falta" ? "🛒 Falta comprar — Família Pro"
     : "🔔 Família Pro";
-  const r = await enviarPara(sb, (subs || []) as Sub[], {
+  const r = await enviarPara(sb, subs as Sub[], {
     title: titulo,
     body: `${msg.author_name || "Família"}: ${msg.body}`.slice(0, 180),
     url: "/",
     tag: `familia-msg-${msg.id}`,
   });
-  return json({ ok: true, ...r });
+  // Falha total (ex.: inscrições com VAPID antigo, removidas acima) desfaz
+  // a marca e deixa pendente p/ retry depois do recadastro do aparelho.
+  if (r.sent === 0) await desfazerMarca();
+  return json({
+    ok: r.sent > 0, ...r, recipients: ids.length, subscriptions: subs.length,
+    ...(r.sent === 0 ? { note: "nenhum_aparelho_recebeu_reativar_alertas" } : {}),
+  });
 });

@@ -5,7 +5,7 @@
 <link rel="manifest" href="/manifest.webmanifest"><link rel="icon" href="/icon.svg">
 <link rel="apple-touch-icon" href="/icon.svg"><meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<script src="/config.js?v=20261228-confirm11"></script>
+<script src="/config.js?v=20261228-push10"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <style>
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -433,7 +433,7 @@ async function callPush(action, extra={}, _retry){
   // (test:true, sem message_id/family_id — teste é p/ si mesmo, sem validar
   // família) e mensagem (message_id). O servidor também
   // aceita os aliases antigos test/message. Extra vai só no corpo (não na URL).
-  const qs = new URLSearchParams({action, v:"9", _:String(Date.now())});
+  const qs = new URLSearchParams({action, v:"10", _:String(Date.now())});
   if (extra.message_id) qs.set("message_id", extra.message_id);
   // v9: TUDO via POST (config inclusive) — servidor no ar rejeitava
   // GET config com 405. Action vai na URL e no corpo.
@@ -712,6 +712,20 @@ async function init(){
     show(); goTab("hoje");
   } else { goTab("familia"); renderAll(); }
   subscribePush(false).catch(() => {}); // mantém o aparelho cadastrado p/ push fechado
+  // v10: ao voltar p/ o app, recadastra o aparelho (cura inscrição feita
+  // com chave VAPID antiga sem precisar tocar em Ativar de novo).
+  if (!window.__pushRefresh) {
+    window.__pushRefresh = true;
+    let ultimo = 0;
+    const refrescar = () => {
+      if (document.hidden || !("Notification" in window) || Notification.permission !== "granted") return;
+      if (Date.now() - ultimo < 60000) return;
+      ultimo = Date.now();
+      subscribePush(false).catch(() => {});
+    };
+    document.addEventListener("visibilitychange", refrescar);
+    window.addEventListener("focus", refrescar);
+  }
 }
 async function createFamily(){
   const nome = $("famName").value || "Minha família";
@@ -781,7 +795,7 @@ async function installApp(){
   await deferredInstall.userChoice.catch(() => {});
   deferredInstall = null; $("btnInstall").style.display = "none";
 }
-if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js?v=20261228-confirm11", {updateViaCache:"none"}).then(r => r.update()).catch(() => {});
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js?v=20261228-push10", {updateViaCache:"none"}).then(r => r.update()).catch(() => {});
 async function joinFamily(){
   const code = normalizeInvite($("code").value);
   if (!code) return alert("Digite o código convite.");
@@ -929,7 +943,8 @@ async function setStatus(id, status){
     .update({status, marked_by:me.id, marked_by_name:myDisplayName(), marked_at:new Date().toISOString()})
     .eq("id", id).select().single();
   if (error) return alert(error.message);
-  if (status === "nao_achei") await postMessage(`❌ Não achei: ${item.name}${item.qty ? " (" + item.qty + ")" : ""}`, "nao_achei", id);
+  if (status === "falta") await postMessage(`🛒 Falta: ${item.name}${item.qty ? " (" + item.qty + ")" : ""}`, "falta", id);
+  else if (status === "nao_achei") await postMessage(`❌ Não achei: ${item.name}${item.qty ? " (" + item.qty + ")" : ""}`, "nao_achei", id);
   else if (status === "comprado") await postMessage(`✅ Comprei: ${item.name}${item.qty ? " (" + item.qty + ")" : ""}`, "comprado", id);
   load();
 }
@@ -940,8 +955,19 @@ async function postMessage(body, kind = "mensagem", itemId = null){
     author_name:myDisplayName(), kind, body:body.trim().slice(0,500)
   }).select("id").single();
   if (error) { alert(error.message); return; }
-  // Push com app fechado para os outros membros (falha aqui não trava a mensagem).
-  if (msg?.id) callPush("send", {message_id:msg.id, family_id:family.id, user_id:me.id, title:"🔔 Família Pro", body:`${myDisplayName()}: ${body.trim()}`.slice(0,180)}).catch(() => {});
+  // Push com app fechado para os outros membros. v10: aguarda e AVISA se
+  // nenhum aparelho recebeu (antes falhava em silêncio e ninguém sabia).
+  if (msg?.id) {
+    const r = await callPush("send", {message_id:msg.id, family_id:family.id, user_id:me.id, title:"🔔 Família Pro", body:`${myDisplayName()}: ${body.trim()}`.slice(0,180)});
+    if (!r.data?.sent && !r.data?.duplicate) {
+      const motivo = r.data?.note === "sem_outros_membros"
+        ? "ainda não há outro membro na família"
+        : (r.data?.subscriptions === 0 || r.data?.note === "outros_membros_sem_aparelho_cadastrado")
+          ? "o outro membro ainda não ativou os alertas no aparelho dele"
+          : "o aparelho do outro membro precisa reabrir o app e tocar em Ativar alertas (inscrição antiga removida)";
+      showAlert("Mensagem salva ✅, mas a notificação não chegou: " + motivo + ".");
+    }
+  }
 }
 async function sendMessage(){ await postMessage($("msgBody").value, "mensagem"); $("msgBody").value = ""; load(); }
 async function quickAlert(texto){ await postMessage(texto, "alerta"); load(); }
