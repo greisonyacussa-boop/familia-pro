@@ -15,6 +15,11 @@
 //   {action:"send", message_id, family_id, user_id} -> push p/ os OUTROS membros
 //   Aliases aceitos: {action:"test"} e {action:"message", message_id} (app antigo).
 //
+// v15 (28/12): servidor no ar consultava push_subscriptions.household_id
+//   (coluna inexistente = HTTP 500 no teste). Repo nunca usa household_id;
+//   register/teste gravam household_id/family_id quando a coluna existe e
+//   caem p/ o upsert sem ela se o SQL v15 ainda não rodou. SQL v15 cria as
+//   colunas + a RPC regenerate_invite que faltava no banco.
 // v14 (28/12): config devolve TODOS os aliases de configured/publicKey
 //   (configured/vapidConfigured/vapidPublicConfigured/configurado e
 //   publicKey/vapidPublicKey/public_key/applicationServerKey) e o app
@@ -58,7 +63,7 @@ import { createClient } from "jsr:@supabase/supabase-js@2";
 // @ts-ignore: pacote npm sem tipos no Deno
 import webpush from "npm:web-push@3.6.7";
 
-const VERSION = "familia-pro-push-v14";
+const VERSION = "familia-pro-push-v15";
 
 const cors = {
   "access-control-allow-origin": "*",
@@ -165,6 +170,17 @@ async function enviarPara(
   return { sent, removed, failed, total: subs.length, falhas };
 }
 
+// v15: grava inscrição com household_id/family_id se as colunas existirem;
+// se o SQL v15 ainda não rodou, repete sem elas (nunca 500 por coluna).
+async function gravarInscricao(sb: ReturnType<typeof createClient>, row: Record<string, unknown>, fid: string) {
+  const comFamilia = fid ? { ...row, household_id: fid, family_id: fid } : row;
+  let r = await sb.from("push_subscriptions").upsert(comFamilia, { onConflict: "endpoint" }).select("id,user_id");
+  if (r.error && /household_id|family_id|column/i.test(r.error.message || "")) {
+    r = await sb.from("push_subscriptions").upsert(row, { onConflict: "endpoint" }).select("id,user_id");
+  }
+  return r;
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
 
@@ -254,11 +270,12 @@ Deno.serve(async (req) => {
     const p256dh = String(sub.keys?.p256dh || body.p256dh || "");
     const auth = String(sub.keys?.auth || body.auth || "");
     if (!endpoint || !p256dh || !auth) return json({ ok:false, error:"subscription_incompleta" }, 400);
-    const { data, error } = await sb.from("push_subscriptions").upsert({
+    const fidReg = String(body.householdId || body.household_id || body.family_id || body.familyId || "");
+    const { data, error } = await gravarInscricao(sb, {
       user_id: user.id, endpoint, p256dh, auth,
       user_agent: String(body.user_agent || "").slice(0,300),
       updated_at: new Date().toISOString(),
-    }, { onConflict: "endpoint" }).select("id,user_id");
+    }, fidReg);
     if (error) return json({ ok:false, error:"register_falhou: " + error.message }, 500);
     const { count } = await sb.from("push_subscriptions")
       .select("id", { count:"exact", head:true }).eq("user_id", user.id);
@@ -283,12 +300,13 @@ Deno.serve(async (req) => {
     // enviar — teste não depende de o register anterior ter salvado.
     const subBody = (body.subscription || {}) as Record<string, any>;
     if (subBody.endpoint && subBody.keys?.p256dh && subBody.keys?.auth) {
-      await sb.from("push_subscriptions").upsert({
+      const fidTeste = String(body.householdId || body.household_id || body.family_id || body.familyId || "");
+      await gravarInscricao(sb, {
         user_id: user.id, endpoint: String(subBody.endpoint),
         p256dh: String(subBody.keys.p256dh), auth: String(subBody.keys.auth),
         user_agent: String(body.user_agent || "").slice(0, 300),
         updated_at: new Date().toISOString(),
-      }, { onConflict: "endpoint" });
+      }, fidTeste);
     }
     // v11: se o app mandou o endpoint atual, testa SÓ ele.
     const endpointAtual = String(subBody.endpoint || body.endpoint || "");

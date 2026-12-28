@@ -5,7 +5,7 @@
 <link rel="manifest" href="/manifest.webmanifest"><link rel="icon" href="/icon.svg">
 <link rel="apple-touch-icon" href="/icon.svg"><meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<script src="/config.js?v=20261228-push14"></script>
+<script src="/config.js?v=20261228-push15"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <style>
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -801,7 +801,17 @@ function assinar(){
 async function regenCode(){
   if (!family) return;
   if (!confirm("Trocar o código convite? O código antigo para de funcionar.")) return;
-  const {data, error} = await sb.rpc("regenerate_invite", {fid:family.id});
+  let {data, error} = await sb.rpc("regenerate_invite", {fid:family.id});
+  if (error && /regenerate_invite|schema cache|Could not find/i.test(error.message || "")) {
+    // v15: RPC ainda não criada no banco — dono troca direto (RLS/trigger
+    // permitem só o dono mudar invite_code). SQL v15 cria a RPC depois.
+    for (let i = 0; i < 5 && !data; i++) {
+      const novo = Math.random().toString(36).slice(2, 8).toUpperCase();
+      const r = await sb.from("families").update({invite_code: novo}).eq("id", family.id).select("invite_code").single();
+      if (!r.error) { data = r.data.invite_code; error = null; }
+      else if (!/duplicate|unique/i.test(r.error.message || "")) { error = r.error; break; }
+    }
+  }
   if (error) return alert(error.message);
   family.invite_code = data; renderAll(); showAlert("Novo código convite: " + data);
 }
@@ -828,7 +838,7 @@ async function installApp(){
   await deferredInstall.userChoice.catch(() => {});
   deferredInstall = null; $("btnInstall").style.display = "none";
 }
-if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js?v=20261228-push14", {updateViaCache:"none"}).then(r => r.update()).catch(() => {});
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js?v=20261228-push15", {updateViaCache:"none"}).then(r => r.update()).catch(() => {});
 async function joinFamily(){
   const code = normalizeInvite($("code").value);
   if (!code) return alert("Digite o código convite.");
