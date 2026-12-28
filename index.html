@@ -2,6 +2,10 @@
 <html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Família Pro — Calendário e lista da família</title>
 <meta name="theme-color" content="#17103a">
+<link rel="manifest" href="/manifest.webmanifest"><link rel="icon" href="/icon.svg">
+<link rel="apple-touch-icon" href="/icon.svg"><meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<script src="/config.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <style>
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -115,6 +119,9 @@ display:grid;grid-template-columns:repeat(5,1fr);gap:4px;background:rgba(20,14,5
 nav.tabs button{background:transparent;color:#cfc9ee;box-shadow:none;padding:9px 2px;border-radius:16px;font-size:12.5px;display:grid;gap:1px;place-items:center}
 nav.tabs button .ic{font-size:20px;line-height:1}
 nav.tabs button.on{background:linear-gradient(135deg,#38bdf8,#7c3aed);color:#fff}
+.planbox{border-radius:18px;padding:15px;background:linear-gradient(135deg,#1e1b4b,#312e81);color:#fff}
+.planbox b{font-size:18px}.planbox p{margin:5px 0 10px;opacity:.88;font-size:14px}
+#lockCard{display:none;border:2px solid #f59e0b}
 section.tab{display:none}section.tab.on{display:block;animation:fade .22s ease}
 @keyframes fade{from{opacity:0;transform:translateY(6px)}to{opacity:1}}
 @media(min-width:700px){.wrap{padding-top:26px}}
@@ -139,7 +146,7 @@ section.tab{display:none}section.tab.on{display:block;animation:fade .22s ease}
     <button class="wide" onclick="login()">Entrar</button>
     <button class="wide sec" onclick="signup()">Criar conta — 15 dias grátis</button>
     <button type="button" class="linklike" onclick="forgotPassword()">Esqueci minha senha</button>
-    <p class="sub" style="text-align:center;margin:0">Depois R$ 14,90/mês para a família toda.</p>
+    <p class="sub" style="text-align:center;margin:0">Depois R$ 14,90/mês para a família toda.<br><a href="/vendas">Como funciona</a> • <a href="/termos">Termos</a> • <a href="/privacidade">Privacidade</a></p>
   </div></div>
   <div class="card" id="recoveryCard" style="display:none"><div class="stack">
     <h3>🔑 Criar nova senha</h3>
@@ -155,6 +162,11 @@ section.tab{display:none}section.tab.on{display:block;animation:fade .22s ease}
 
 <!-- APP -->
 <div id="app" style="display:none">
+
+  <div class="card" id="lockCard"><h3>🔒 Teste/assinatura vencido</h3>
+    <p class="sub" id="lockInfo">Seus dados estão salvos e você continua vendo tudo. Para voltar a editar, assine o Família Pro.</p>
+    <button class="wide" onclick="assinar()">Assinar R$ 14,90/mês</button>
+    <p class="sub" style="margin:8px 0 0">Compre com o mesmo e-mail do dono da família. Já pagou? Recarregue a página.</p></div>
 
   <section class="tab on" id="tab-hoje">
     <div class="card"><h3 id="ola">Olá 👋</h3><p class="sub" id="famInfo">Crie ou entre numa família na aba Família.</p>
@@ -312,6 +324,12 @@ section.tab{display:none}section.tab.on{display:block;animation:fade .22s ease}
       <div class="row"><input id="famName" placeholder="Nome da família"><button class="shrink" onclick="createFamily()">Criar</button></div>
       <div class="row"><input id="code" placeholder="Código convite" style="text-transform:uppercase"><button class="shrink" onclick="joinFamily()">Entrar</button></div>
     </div></div>
+    <div class="card"><h3>💎 Plano Família Pro</h3><div id="planBox"></div>
+      <div class="stack" style="margin-top:10px">
+        <button class="wide" id="btnAssinar" onclick="assinar()">Assinar / renovar — R$ 14,90/mês</button>
+        <button class="ghost wide" id="btnInstall" style="display:none" onclick="installApp()">📲 Instalar app na tela inicial</button>
+        <p class="sub" style="margin:0;text-align:center"><a href="/vendas">Conhecer o plano</a> • <a href="/termos">Termos</a> • <a href="/privacidade">Privacidade</a></p>
+      </div></div>
     <button class="ghost wide" onclick="sb.auth.signOut();location.reload()">Sair da conta</button>
   </section>
 
@@ -504,13 +522,74 @@ async function init(){
   } else { goTab("familia"); renderAll(); }
 }
 async function createFamily(){
-  const {data, error} = await sb.from("families")
-    .insert({name:$("famName").value || "Minha família", owner_id:me.id}).select().single();
+  const nome = $("famName").value || "Minha família";
+  let {data, error} = await sb.rpc("create_family", {fam_name:nome, display_name:myDisplayName()});
+  if (error && /create_family|function|schema cache/i.test(error.message || "")) {
+    // Antes do SQL de venda: caminho antigo
+    ({data, error} = await sb.from("families")
+      .insert({name:nome, owner_id:me.id, owner_email:(me.email||"").toLowerCase()}).select().single());
+    if (!error) await sb.from("family_members").insert({family_id:data.id, user_id:me.id, role:"owner", display_name:myDisplayName()});
+  }
   if (error) return alert(error.message);
-  await sb.from("family_members").insert({family_id:data.id, user_id:me.id, role:"owner", display_name:myDisplayName()});
   await clearPendingInvite(me);
   family = data; show(); goTab("hoje");
 }
+function planState(){
+  if (!family) return {active:false, label:"Sem família ainda", detalhe:"Crie ou entre numa família para começar."};
+  const now = Date.now();
+  const trialEnd = family.trial_ends_at ? new Date(family.trial_ends_at).getTime() : 0;
+  const planEnd = family.plan_ends_at ? new Date(family.plan_ends_at).getTime() : 0;
+  const fmt = t => new Date(t).toLocaleDateString("pt-BR");
+  if (family.plan === "owner" || family.plan_status === "owner")
+    return {active:true, label:"👑 Plano owner", detalhe:"Acesso ilimitado."};
+  if (family.plan_status === "active" && (!planEnd || planEnd > now))
+    return {active:true, label:"✅ Assinatura ativa", detalhe: planEnd ? `Renova/vence em ${fmt(planEnd)}.` : "Ativa."};
+  if ((!family.plan_status || family.plan_status === "trial") && trialEnd > now) {
+    const dias = Math.max(1, Math.ceil((trialEnd - now) / 86400000));
+    return {active:true, label:`🎁 Teste grátis — ${dias} dia${dias===1?"":"s"} restante${dias===1?"":"s"}`,
+      detalhe:`Até ${fmt(trialEnd)}. Depois R$ 14,90/mês para a família toda.`};
+  }
+  return {active:false, label:"🔒 Teste/assinatura vencido",
+    detalhe:"Somente leitura: seus dados estão salvos. Assine para voltar a editar."};
+}
+function assinar(){
+  const url = (window.FAMILIA_CONFIG || {}).checkoutUrl || "";
+  if (!url) return alert("Assinatura abrindo em breve — seu teste e seus dados estão salvos 🙂");
+  if (family && me && family.owner_id !== me.id)
+    alert("Atenção: quem assina é o dono da família, com o e-mail dele. Avise o dono para assinar.");
+  window.open(url, "_blank", "noopener");
+}
+async function regenCode(){
+  if (!family) return;
+  if (!confirm("Trocar o código convite? O código antigo para de funcionar.")) return;
+  const {data, error} = await sb.rpc("regenerate_invite", {fid:family.id});
+  if (error) return alert(error.message);
+  family.invite_code = data; renderAll(); showAlert("Novo código convite: " + data);
+}
+async function removeMember(uid, nome){
+  if (!confirm(`Remover ${nome} da família?`)) return;
+  const {error} = await sb.from("family_members").delete().eq("family_id", family.id).eq("user_id", uid);
+  if (error) return alert(error.message);
+  load();
+}
+async function leaveFamily(){
+  if (!family || !confirm("Sair desta família? Você perde o acesso aos dados dela.")) return;
+  const {error} = await sb.from("family_members").delete().eq("family_id", family.id).eq("user_id", me.id);
+  if (error) return alert(error.message);
+  location.reload();
+}
+let deferredInstall = null;
+window.addEventListener("beforeinstallprompt", e => {
+  e.preventDefault(); deferredInstall = e;
+  const b = $("btnInstall"); if (b) b.style.display = "block";
+});
+async function installApp(){
+  if (!deferredInstall) return alert("No navegador, toque em ⋮ > Instalar app / Adicionar à tela inicial.");
+  deferredInstall.prompt();
+  await deferredInstall.userChoice.catch(() => {});
+  deferredInstall = null; $("btnInstall").style.display = "none";
+}
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});
 async function joinFamily(){
   const code = normalizeInvite($("code").value);
   if (!code) return alert("Digite o código convite.");
@@ -526,6 +605,7 @@ function show(){
     .on("postgres_changes", {event:"*", schema:"public", table:"shopping_items", filter:`family_id=eq.${family.id}`}, load)
     .on("postgres_changes", {event:"*", schema:"public", table:"events", filter:`family_id=eq.${family.id}`}, load)
     .on("postgres_changes", {event:"*", schema:"public", table:"family_members", filter:`family_id=eq.${family.id}`}, load)
+    .on("postgres_changes", {event:"UPDATE", schema:"public", table:"families", filter:`id=eq.${family.id}`}, payload => { family = payload.new; renderAll(); })
     .on("postgres_changes", {event:"INSERT", schema:"public", table:"family_messages", filter:`family_id=eq.${family.id}`}, payload => {
       const m = payload.new;
       if (m.user_id !== me.id) showAlert(`${m.author_name || "Família"}: ${m.body}`);
@@ -563,7 +643,8 @@ function renderMembers(el){
   const list = membersCache.length ? membersCache : (me ? [{user_id:me.id, display_name:myDisplayName(), role:"owner"}] : []);
   el.innerHTML = list.map(m => {
     const nome = m.display_name || (m.user_id===me?.id ? myDisplayName() : "Família");
-    return `<div class="member"><div class="avatar" style="background:${colorOf(m.user_id)}">${esc(nome.trim()[0]?.toUpperCase()||"?")}</div><span>${esc(nome)}</span><small>${m.role==="owner"?"admin":"membro"}</small></div>`;
+    const podeRemover = family && me && family.owner_id === me.id && m.user_id !== me.id && el.id === "membersFam";
+    return `<div class="member"><div class="avatar" style="background:${colorOf(m.user_id)}">${esc(nome.trim()[0]?.toUpperCase()||"?")}</div><span>${esc(nome)}</span><small>${m.role==="owner"?"admin":"membro"}</small>${podeRemover ? `<br><button class="linklike" style="color:#b91c1c;font-size:12px" onclick="removeMember('${m.user_id}','${esc(nome).replace(/'/g,"")}')">remover</button>` : ""}</div>`;
   }).join("");
 }
 function evCard(e){
@@ -597,10 +678,21 @@ function renderAll(){
   const nome = myDisplayName();
   $("ola").textContent = `Olá, ${nome.split(" ")[0]} 👋`;
   if (family){
-    const info = `${family.name} • trial até ${new Date(family.trial_ends_at).toLocaleDateString("pt-BR")}`;
+    const ps = planState();
+    const info = `${family.name} • ${ps.label}`;
     $("famInfo").textContent = info; $("famInfo2").textContent = info;
     $("topSub").textContent = family.name;
-    $("codeBox").innerHTML = `<div class="codebox"><div><small>Código convite da família</small><b>${esc(family.invite_code)}</b></div><button class="sec" onclick="copyCode()">Copiar</button></div>`;
+    const souDono = me && family.owner_id === me.id;
+    $("codeBox").innerHTML = `<div class="codebox"><div><small>Código convite da família</small><b>${esc(family.invite_code)}</b></div>
+      <div class="stack" style="gap:6px"><button class="sec" onclick="copyCode()">Copiar</button>
+      ${souDono ? `<button class="ghost" onclick="regenCode()">Trocar código</button>` : ""}</div></div>
+      ${!souDono ? `<button class="ghost wide" style="margin-top:10px" onclick="leaveFamily()">Sair desta família</button>` : ""}`;
+    $("planBox").innerHTML = `<div class="planbox"><b>${esc(ps.label)}</b><p>${esc(ps.detalhe)}</p>
+      <p style="margin:0">R$ 14,90/mês para a família toda (até 12 membros) + taxa exibida no checkout. Compre com o e-mail do dono${family.owner_email ? `: <b>${esc(family.owner_email)}</b>` : ""}.</p></div>`;
+    $("lockCard").style.display = ps.active ? "none" : "block";
+  } else {
+    $("planBox").innerHTML = `<div class="planbox"><b>🎁 15 dias grátis</b><p>Crie sua família para começar. Depois R$ 14,90/mês para a família toda.</p></div>`;
+    $("lockCard").style.display = "none";
   }
   renderMembers($("membersHoje")); renderMembers($("membersFam"));
   const conta = s => itemsCache.filter(i => (i.status || (i.done ? "comprado" : "falta")) === s).length;

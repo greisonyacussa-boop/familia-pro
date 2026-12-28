@@ -1,0 +1,4 @@
+# Família Pro — webhook Cakto precisa receber POST sem JWT do Supabase
+# (a autenticação é o segredo CAKTO_WEBHOOK_SECRET validado na função).
+[functions.cakto-webhook]
+verify_jwt = false

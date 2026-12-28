@@ -170,3 +170,285 @@ do $$ begin alter publication supabase_realtime add table public.family_location
 do $$ begin alter publication supabase_realtime add table public.family_expenses; exception when duplicate_object then null; end $$;
 do $$ begin alter publication supabase_realtime add table public.family_tasks; exception when duplicate_object then null; end $$;
 do $$ begin alter publication supabase_realtime add table public.family_meals; exception when duplicate_object then null; end $$;
+
+-- Família Pro — pacote venda 28/12: trial travado, plano só via webhook (service_role),
+-- RLS de membros, 1 trial por conta, idempotência Cakto.
+-- Rodar no Supabase do Família Pro > SQL Editor > Run. Reexecutável, não apaga dados.
+-- IMPORTANTE: rodar DEPOIS de schema.sql + melhoria-28dez.sql.
+
+-- 1) Colunas de plano
+alter table public.families add column if not exists plan_status text not null default 'trial';
+alter table public.families add column if not exists plan_ends_at timestamptz;
+alter table public.families add column if not exists owner_email text;
+alter table public.families add column if not exists cakto_customer_email text;
+alter table public.families add column if not exists cakto_subscription_id text;
+alter table public.families add column if not exists updated_at timestamptz default now();
+alter table public.families drop constraint if exists families_plan_status_check;
+alter table public.families add constraint families_plan_status_check
+  check (plan_status in ('trial','active','past_due','canceled','expired','owner'));
+update public.families f set owner_email = lower(u.email)
+  from auth.users u where u.id = f.owner_id and (f.owner_email is null or f.owner_email = '');
+update public.families set plan_status = case when plan = 'owner' then 'owner' else 'trial' end
+  where plan_status is null or plan_status = 'trial';
+
+-- 2) 1 trial por conta (famílias já existentes contam como trial usado)
+create table if not exists public.user_trials(
+  user_id uuid primary key references auth.users(id) on delete cascade,
+  family_id uuid references public.families(id) on delete set null,
+  created_at timestamptz default now()
+);
+insert into public.user_trials(user_id, family_id)
+  select owner_id, id from public.families on conflict (user_id) do nothing;
+alter table public.user_trials enable row level security;
+drop policy if exists trials_self on public.user_trials;
+create policy trials_self on public.user_trials for select using (user_id = auth.uid());
+revoke insert, update, delete on public.user_trials from authenticated, anon;
+
+-- 3) Eventos Cakto (idempotência + log; só service_role acessa)
+create table if not exists public.cakto_events(
+  id uuid primary key default gen_random_uuid(),
+  event_id text unique not null,
+  event_type text,
+  customer_email text,
+  family_id uuid references public.families(id) on delete set null,
+  status text not null default 'received',
+  payload jsonb,
+  created_at timestamptz default now(),
+  processed_at timestamptz
+);
+alter table public.cakto_events enable row level security;
+revoke all on public.cakto_events from authenticated, anon;
+
+-- 4) Compras pendentes (pagou antes de criar família/conta: libera ao criar)
+create table if not exists public.pending_purchases(
+  customer_email text primary key,
+  plan_status text not null default 'active',
+  plan_ends_at timestamptz,
+  cakto_subscription_id text,
+  updated_at timestamptz default now()
+);
+alter table public.pending_purchases enable row level security;
+revoke all on public.pending_purchases from authenticated, anon;
+
+-- 5) Família ativa? (trial vigente, assinatura vigente ou owner)
+create or replace function public.is_active_family(fid uuid) returns boolean
+language sql security definer stable as $$
+  select exists(select 1 from public.families f where f.id = fid and (
+    f.plan = 'owner' or f.plan_status = 'owner'
+    or (f.plan_status = 'trial' and f.trial_ends_at > now())
+    or (f.plan_status = 'active' and (f.plan_ends_at is null or f.plan_ends_at > now()))
+  ))
+$$;
+create or replace function public.is_family_owner(fid uuid) returns boolean
+language sql security definer stable as $$
+  select exists(select 1 from public.families where id = fid and owner_id = auth.uid())
+$$;
+
+-- 6) Proteção de colunas: cliente NUNCA muda plano/trial/dono; membro comum
+--    também não muda nome/orçamento/código (só o dono). Webhook usa service_role.
+create or replace function public.protect_family() returns trigger
+language plpgsql security definer as $$
+begin
+  if current_user in ('service_role','postgres','supabase_admin') then
+    new.updated_at := now(); return new;
+  end if;
+  if new.plan is distinct from old.plan
+     or new.plan_status is distinct from old.plan_status
+     or new.trial_ends_at is distinct from old.trial_ends_at
+     or new.plan_ends_at is distinct from old.plan_ends_at
+     or new.owner_id is distinct from old.owner_id
+     or new.owner_email is distinct from old.owner_email
+     or new.cakto_customer_email is distinct from old.cakto_customer_email
+     or new.cakto_subscription_id is distinct from old.cakto_subscription_id then
+    raise exception 'Plano só é alterado pela confirmação de pagamento.';
+  end if;
+  if auth.uid() is distinct from old.owner_id
+     and (new.name is distinct from old.name
+       or new.monthly_budget is distinct from old.monthly_budget
+       or new.invite_code is distinct from old.invite_code) then
+    raise exception 'Só o dono da família altera nome, orçamento e código convite.';
+  end if;
+  new.updated_at := now();
+  return new;
+end $$;
+drop trigger if exists protect_family_trg on public.families;
+create trigger protect_family_trg before update on public.families
+  for each row execute function public.protect_family();
+
+-- Membro só muda o próprio display_name pelo cliente
+create or replace function public.protect_member() returns trigger
+language plpgsql security definer as $$
+begin
+  if current_user in ('service_role','postgres','supabase_admin') then return new; end if;
+  if new.role is distinct from old.role
+     or new.family_id is distinct from old.family_id
+     or new.user_id is distinct from old.user_id then
+    raise exception 'Cargo e família só mudam pelo dono/sistema.';
+  end if;
+  return new;
+end $$;
+drop trigger if exists protect_member_trg on public.family_members;
+create trigger protect_member_trg before update on public.family_members
+  for each row execute function public.protect_member();
+
+-- 7) RLS famílias/membros
+drop policy if exists f_all on public.families;
+drop policy if exists f_select on public.families;
+drop policy if exists f_insert on public.families;
+drop policy if exists f_update on public.families;
+drop policy if exists f_delete on public.families;
+create policy f_select on public.families for select
+  using (public.is_member(id) or owner_id = auth.uid());
+-- Insert direto bloqueado: criar família é pela RPC create_family (1 trial/conta).
+create policy f_insert on public.families for insert with check (false);
+create policy f_update on public.families for update
+  using (public.is_member(id) or owner_id = auth.uid())
+  with check (public.is_member(id) or owner_id = auth.uid());
+create policy f_delete on public.families for delete using (owner_id = auth.uid());
+
+drop policy if exists m_all on public.family_members;
+drop policy if exists m_select on public.family_members;
+drop policy if exists m_insert on public.family_members;
+drop policy if exists m_update on public.family_members;
+drop policy if exists m_delete on public.family_members;
+create policy m_select on public.family_members for select
+  using (user_id = auth.uid() or public.is_member(family_id));
+-- Entrar é pela RPC join_family; criar é pela RPC create_family.
+create policy m_insert on public.family_members for insert with check (false);
+create policy m_update on public.family_members for update
+  using (user_id = auth.uid()) with check (user_id = auth.uid());
+-- Dono remove membro; membro sai sozinho (dono não sai sem excluir a família).
+create policy m_delete on public.family_members for delete
+  using (
+    (public.is_family_owner(family_id) and user_id <> auth.uid())
+    or (user_id = auth.uid() and not public.is_family_owner(family_id))
+  );
+
+-- 8) Dados da família: leitura de membro sempre; escrita só com trial/assinatura ativa.
+--    (Trial vencido = somente leitura + tela Assinar; dados não somem.)
+do $$
+declare t text;
+begin
+  foreach t in array array['events','shopping_items','family_documents','family_expenses','family_tasks','family_meals'] loop
+    execute format('drop policy if exists e_all on public.%I', t);
+    execute format('drop policy if exists s_all on public.%I', t);
+    execute format('drop policy if exists doc_all on public.%I', t);
+    execute format('drop policy if exists exp_all on public.%I', t);
+    execute format('drop policy if exists task_all on public.%I', t);
+    execute format('drop policy if exists meal_all on public.%I', t);
+    execute format('drop policy if exists data_select on public.%I', t);
+    execute format('drop policy if exists data_insert on public.%I', t);
+    execute format('drop policy if exists data_update on public.%I', t);
+    execute format('drop policy if exists data_delete on public.%I', t);
+    execute format('create policy data_select on public.%I for select using (public.is_member(family_id))', t);
+    execute format('create policy data_insert on public.%I for insert with check (public.is_member(family_id) and public.is_active_family(family_id))', t);
+    execute format('create policy data_update on public.%I for update using (public.is_member(family_id) and public.is_active_family(family_id)) with check (public.is_member(family_id) and public.is_active_family(family_id))', t);
+    execute format('create policy data_delete on public.%I for delete using (public.is_member(family_id) and public.is_active_family(family_id))', t);
+  end loop;
+end $$;
+
+-- Mensagens: idem + autor é quem envia
+drop policy if exists msg_all on public.family_messages;
+drop policy if exists msg_select on public.family_messages;
+drop policy if exists msg_insert on public.family_messages;
+drop policy if exists msg_update on public.family_messages;
+drop policy if exists msg_delete on public.family_messages;
+create policy msg_select on public.family_messages for select using (public.is_member(family_id));
+create policy msg_insert on public.family_messages for insert
+  with check (public.is_member(family_id) and public.is_active_family(family_id) and user_id = auth.uid());
+create policy msg_update on public.family_messages for update
+  using (user_id = auth.uid() and public.is_active_family(family_id))
+  with check (user_id = auth.uid());
+create policy msg_delete on public.family_messages for delete
+  using (user_id = auth.uid() and public.is_active_family(family_id));
+
+-- Localização: idem; parar de compartilhar é sempre permitido
+drop policy if exists loc_all on public.family_locations;
+drop policy if exists loc_select on public.family_locations;
+drop policy if exists loc_insert on public.family_locations;
+drop policy if exists loc_update on public.family_locations;
+drop policy if exists loc_delete on public.family_locations;
+create policy loc_select on public.family_locations for select using (public.is_member(family_id));
+create policy loc_insert on public.family_locations for insert
+  with check (public.is_member(family_id) and public.is_active_family(family_id) and user_id = auth.uid());
+create policy loc_update on public.family_locations for update
+  using (user_id = auth.uid())
+  with check (user_id = auth.uid() and (sharing = false or public.is_active_family(family_id)));
+create policy loc_delete on public.family_locations for delete using (user_id = auth.uid());
+
+do $$ begin alter publication supabase_realtime add table public.families; exception when duplicate_object then null; end $$;
+
+-- 9) RPCs
+-- Criar família: 1 trial por conta; se já pagou (pending), nasce ativa.
+create or replace function public.create_family(fam_name text, display_name text default null)
+returns public.families language plpgsql security definer as $$
+declare
+  fam public.families; pend public.pending_purchases; meu_email text;
+begin
+  if auth.uid() is null then raise exception 'Entre na conta primeiro.'; end if;
+  select lower(email) into meu_email from auth.users where id = auth.uid();
+  select * into pend from public.pending_purchases where customer_email = meu_email;
+  if pend.customer_email is null
+     and exists(select 1 from public.user_trials where user_id = auth.uid()) then
+    raise exception 'Você já usou o teste grátis. Assine para criar uma nova família ou entre com um código convite.';
+  end if;
+  insert into public.families(name, owner_id, owner_email, plan, plan_status, plan_ends_at, cakto_customer_email, cakto_subscription_id)
+  values (
+    coalesce(nullif(trim(fam_name),''), 'Minha família'), auth.uid(), meu_email,
+    case when pend.customer_email is not null then 'pro' else 'trial' end,
+    case when pend.customer_email is not null then pend.plan_status else 'trial' end,
+    pend.plan_ends_at, pend.customer_email, pend.cakto_subscription_id
+  ) returning * into fam;
+  insert into public.family_members(family_id, user_id, role, display_name)
+  values (fam.id, auth.uid(), 'owner', display_name);
+  insert into public.user_trials(user_id, family_id) values (auth.uid(), fam.id)
+    on conflict (user_id) do nothing;
+  if pend.customer_email is not null then
+    delete from public.pending_purchases where customer_email = meu_email;
+  end if;
+  return fam;
+end $$;
+grant execute on function public.create_family(text, text) to authenticated;
+
+-- Entrar por código: limite de 12 membros; código normalizado
+create or replace function public.join_family(code text) returns uuid
+language plpgsql security definer as $$
+declare fid uuid; total int;
+begin
+  if auth.uid() is null then raise exception 'Entre na conta primeiro.'; end if;
+  select id into fid from public.families
+    where invite_code = upper(trim(code));
+  if fid is null then raise exception 'Código inválido'; end if;
+  if exists(select 1 from public.family_members where family_id = fid and user_id = auth.uid()) then
+    return fid;
+  end if;
+  select count(*) into total from public.family_members where family_id = fid;
+  if total >= 12 then raise exception 'Família cheia (limite de 12 membros).'; end if;
+  insert into public.family_members(family_id, user_id) values (fid, auth.uid())
+    on conflict do nothing;
+  return fid;
+end $$;
+grant execute on function public.join_family(text) to authenticated;
+
+-- Trocar código convite (só dono)
+create or replace function public.regenerate_invite(fid uuid) returns text
+language plpgsql security definer as $$
+declare novo text;
+begin
+  if not public.is_family_owner(fid) then raise exception 'Só o dono troca o código convite.'; end if;
+  loop
+    novo := upper(substr(md5(random()::text || clock_timestamp()::text), 1, 8));
+    exit when not exists(select 1 from public.families where invite_code = novo);
+  end loop;
+  -- trigger protect_family permite: quem chama é o dono e plano não muda
+  update public.families set invite_code = novo where id = fid;
+  return novo;
+end $$;
+grant execute on function public.regenerate_invite(uuid) to authenticated;
+
+-- Grants (RLS continua valendo)
+grant select, insert, update, delete on all tables in schema public to authenticated;
+grant usage, select on all sequences in schema public to authenticated;
+revoke all on public.cakto_events from authenticated, anon;
+revoke all on public.pending_purchases from authenticated, anon;
+revoke insert, update, delete on public.user_trials from authenticated, anon;

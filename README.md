@@ -30,3 +30,21 @@ Validação: sintaxe JS conferida (`node --check` ok); não rodou visual/Supabas
 - **Tarefas**: por categoria, responsável e prazo, pendentes/feitas. Lista de compras também ganhou categorias agrupadas.
 - **Refeições**: semana (seg–dom), café/almoço/lanche/jantar, ingredientes enviados para a lista de compras.
 - Antes do SQL novo o app continua abrindo; os módulos novos pedem rodar `supabase/melhoria-28dez.sql` no SQL Editor.
+
+## Pacote venda (28/12)
+- **Trial travado no banco**: vencido = somente leitura (dados ficam) + tela Assinar. Escrita nas tabelas da família exige `is_active_family` (trial vigente, assinatura ativa ou owner).
+- **Plano só via webhook**: trigger `protect_family` bloqueia cliente mudar plan/plan_status/trial/plan_ends_at/dono/e-mails Cakto; membro comum também não muda nome/orçamento/código. Membro só muda o próprio nome; dono remove membro, membro sai, dono troca código (`regenerate_invite`, 8 caracteres, limite 12 membros).
+- **1 trial por conta**: criar família é pela RPC `create_family` (insert direto bloqueado); quem já pagou antes de criar cai em `pending_purchases` e a família nasce ativa.
+- **SQL**: rodar `supabase/venda-28dez.sql` no SQL Editor (reexecutável). Já está anexado ao fim do `schema.sql` para instalação nova.
+- **Webhook Cakto**: Edge Function `supabase/functions/cakto-webhook` (Verify JWT desligado em `supabase/config.toml`), segredo `CAKTO_WEBHOOK_SECRET` nos Secrets da função = mesmo valor no webhook da Cakto. Idempotente (`cakto_events`), casa e-mail do comprador com `owner_email`, aprovado/renovado ativa +32 dias, cancelado/reembolso/chargeback bloqueia edição. `subscription_created` sozinho não libera.
+- **Checkout**: colar link Cakto em `config.js` (`checkoutUrl`) — botão Assinar do app e da página de venda usam o mesmo arquivo. Sem link, botão avisa "abrindo em breve" e manda para o trial.
+- **Páginas**: `/vendas` (honesta: documento por link, localização pontual, alerta com navegador aberto; preço R$ 14,90/mês + taxa exibida no checkout), `/termos`, `/privacidade` (LGPD).
+- **PWA**: `manifest.webmanifest` + `sw.js` + ícones 192/512; botão "Instalar app" aparece quando o navegador oferece. SW cacheia só a casca, nunca dados da família.
+- **Conta owner ilimitada (opcional, manual)**: no SQL Editor, `update public.families set plan='owner', plan_status='owner' where owner_email='SEU_EMAIL_DO_APP';`
+
+### Passos Cakto (Gleysson, um por vez)
+1. Rodar `supabase/venda-28dez.sql` no Supabase do Família Pro.
+2. Cakto: criar produto assinatura "Família Pro" R$ 14,90/mês, entrega por e-mail/acesso https://familia-pro-eight.vercel.app, suporte WhatsApp, página de venda https://familia-pro-eight.vercel.app/vendas. Conferir total com taxa no checkout e mandar o link do checkout.
+3. Supabase > Edge Functions: deploy `cakto-webhook` (Verify JWT OFF) + secret `CAKTO_WEBHOOK_SECRET` (valor criado por ele, nunca no chat).
+4. Cakto > Webhooks: URL da função, mesmo segredo, eventos compra aprovada/renovação/cancelamento/reembolso/chargeback.
+5. Compra real de teste com e-mail do dono da família: conferir ativação no app, depois cancelar e conferir somente leitura.
