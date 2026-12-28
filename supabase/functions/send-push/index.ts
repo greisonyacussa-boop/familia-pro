@@ -15,6 +15,10 @@
 //   {action:"send", message_id, family_id, user_id} -> push p/ os OUTROS membros
 //   Aliases aceitos: {action:"test"} e {action:"message", message_id} (app antigo).
 //
+// v13 (28/12): app manda todos os aliases (householdId/familyId/group_id,
+//   targetUserIds/user_ids, testSelf/test, messageId/message_id) em toda
+//   chamada — servidor divergente exigia householdId/targetUserIds/testSelf
+//   até no ativar. Mensagem: targetUserIds = outros membros; teste: testSelf.
 // v12 (28/12): app manda user_id/user_ids em config/register/send (servidor
 //   divergente exigia alvo: 400 "Informe user_id, user_ids, group_id ou
 //   broadcast" até no config). Register valida user_id contra o autenticado.
@@ -49,7 +53,7 @@ import { createClient } from "jsr:@supabase/supabase-js@2";
 // @ts-ignore: pacote npm sem tipos no Deno
 import webpush from "npm:web-push@3.6.7";
 
-const VERSION = "familia-pro-push-v12";
+const VERSION = "familia-pro-push-v13";
 
 const cors = {
   "access-control-allow-origin": "*",
@@ -225,7 +229,7 @@ Deno.serve(async (req) => {
   // do app falhava em silêncio quando o endpoint já existia p/ outro usuário
   // (RLS esconde a linha em conflito): "ativados" mas nada salvo p/ ele.
   if (action === "register") {
-    if (body.user_id && String(body.user_id) !== user.id) {
+    if ((body.user_id || body.userId) && String(body.user_id || body.userId) !== user.id) {
       return json({ ok: false, error: "user_id_mismatch" }, 403);
     }
     const sub = (body.subscription || {}) as Record<string, any>;
@@ -244,8 +248,8 @@ Deno.serve(async (req) => {
     return json({ ok:true, registered:true, subscriptions: count ?? data?.length ?? 0 });
   }
 
-  const messageIdEarly = String(body.message_id || url.searchParams.get("message_id") || "");
-  const ehTeste = action === "test" || body.test === true || (action === "send" && !messageIdEarly);
+  const messageIdEarly = String(body.message_id || body.messageId || url.searchParams.get("message_id") || url.searchParams.get("messageId") || "");
+  const ehTeste = action === "test" || body.test === true || body.testSelf === true || body.test_self === true || (action === "send" && !messageIdEarly);
   const ehMensagem = action === "message" || (action === "send" && !!messageIdEarly) || (!action && !!messageIdEarly);
   if (!ehTeste && !ehMensagem) {
     return json({ ok: false, error: "Ação inválida. Use action=config, action=register, action=send, action=test ou action=message." }, 400);
@@ -255,7 +259,7 @@ Deno.serve(async (req) => {
     // dono sozinho na família tem que conseguir testar. family_id aqui
     // é ignorado de propósito (não validar pertencimento no teste).
     // user_id divergente não vira spam p/ outro.
-    if (body.user_id && String(body.user_id) !== user.id) {
+    if ((body.user_id || body.userId) && String(body.user_id || body.userId) !== user.id) {
       return json({ ok: false, error: "user_id_mismatch" }, 403);
     }
     // v8 self-heal: se o app mandou a subscription junto, grava antes de

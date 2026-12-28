@@ -5,7 +5,7 @@
 <link rel="manifest" href="/manifest.webmanifest"><link rel="icon" href="/icon.svg">
 <link rel="apple-touch-icon" href="/icon.svg"><meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<script src="/config.js?v=20261228-push12"></script>
+<script src="/config.js?v=20261228-push13"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <style>
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -433,12 +433,30 @@ async function callPush(action, extra={}, _retry){
   // (test:true, sem message_id/family_id — teste é p/ si mesmo, sem validar
   // família) e mensagem (message_id). O servidor também
   // aceita os aliases antigos test/message. Extra vai só no corpo (não na URL).
-  const qs = new URLSearchParams({action, v:"12", _:String(Date.now())});
-  if (extra.message_id) qs.set("message_id", extra.message_id);
+  // v13: servidor no ar passou a exigir householdId/targetUserIds/testSelf
+  // (400 até no ativar). Manda TODOS os aliases em toda chamada, com alvo
+  // certo: teste/config/register = eu mesmo; mensagem = OUTROS membros
+  // (targetUserIds=[eu] na mensagem mandaria o push pra mim, não p/ família).
+  const fid = extra.family_id || extra.group_id || extra.householdId || family?.id || null;
+  const ehTestePush = extra.test === true || action === "test";
+  const outrosIds = (membersCache || []).map(m => m.user_id).filter(id => id && id !== me?.id);
+  const alvos = extra.message_id ? outrosIds : (me?.id ? [me.id] : []);
+  extra = {...extra,
+    user_id: me?.id, userId: me?.id,
+    user_ids: alvos, targetUserIds: alvos, target_user_ids: alvos,
+    family_id: fid, familyId: fid, householdId: fid, household_id: fid,
+    group_id: fid, groupId: fid,
+    testSelf: ehTestePush, test_self: ehTestePush,
+    messageId: extra.message_id || null};
+  const qs = new URLSearchParams({action, v:"13", _:String(Date.now())});
+  if (extra.message_id) { qs.set("message_id", extra.message_id); qs.set("messageId", extra.message_id); }
+  if (fid) qs.set("householdId", fid);
+  if (ehTestePush) qs.set("testSelf", "true");
+  if (alvos.length) qs.set("targetUserIds", alvos.join(","));
   // v9: TUDO via POST (config inclusive) — servidor no ar rejeitava
   // GET config com 405. Action vai na URL e no corpo.
   const headers = {apikey:SUPABASE_ANON, "content-type":"application/json"};
-  // v12: token também no config (servidor divergente exigia identificar o
+  // v12/v13: token também no config (servidor divergente exigia identificar o
   // usuário até ali); config do repo continua público e ignora o header.
   const token = await tokenFresco(_retry);
   if (token) headers.authorization = "Bearer " + token;
@@ -804,7 +822,7 @@ async function installApp(){
   await deferredInstall.userChoice.catch(() => {});
   deferredInstall = null; $("btnInstall").style.display = "none";
 }
-if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js?v=20261228-push12", {updateViaCache:"none"}).then(r => r.update()).catch(() => {});
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js?v=20261228-push13", {updateViaCache:"none"}).then(r => r.update()).catch(() => {});
 async function joinFamily(){
   const code = normalizeInvite($("code").value);
   if (!code) return alert("Digite o código convite.");
