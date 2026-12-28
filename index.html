@@ -5,7 +5,7 @@
 <link rel="manifest" href="/manifest.webmanifest"><link rel="icon" href="/icon.svg">
 <link rel="apple-touch-icon" href="/icon.svg"><meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<script src="/config.js?v=20261228-signup10"></script>
+<script src="/config.js?v=20261228-confirm11"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <style>
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -152,6 +152,7 @@ section.tab{display:none}section.tab.on{display:block;animation:fade .22s ease}
     <button class="wide" onclick="login()">Entrar</button>
     <button class="wide sec" onclick="signup()">Criar conta — 15 dias grátis</button>
     <button type="button" class="linklike" onclick="forgotPassword()">Esqueci minha senha</button>
+    <button type="button" class="linklike" id="btnResend" onclick="resendConfirmation()">Não confirmou? Reenviar e-mail de confirmação</button>
     <p class="sub" style="text-align:center;margin:0">Depois R$ 14,90/mês para a família toda.<br><a href="/vendas">Como funciona</a> • <a href="/termos">Termos</a> • <a href="/privacidade">Privacidade</a></p>
   </div></div>
   <div class="card" id="recoveryCard" style="display:none"><div class="stack">
@@ -371,7 +372,7 @@ section.tab{display:none}section.tab.on{display:block;animation:fade .22s ease}
 // Supabase Família Pro (URL + publishable key públicas; RLS protege os dados)
 const SUPABASE_URL = window.SUPABASE_URL || "https://zcrzliodqslloqfvfitw.supabase.co";
 const SUPABASE_ANON = window.SUPABASE_ANON || "sb_publishable_80I0IyIDYupon8cWX7mctA_HSZJIhPO";
-const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON);
+const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON, {auth:{flowType:"implicit",detectSessionInUrl:true,persistSession:true,autoRefreshToken:true}});
 let family = null, me = null, channel = null, channel2 = null;
 let itemsCache = [], eventsCache = [], membersCache = [], msgsCache = [];
 let docsCache = [], locCache = [], expCache = [], tasksCache = [], mealsCache = [];
@@ -587,7 +588,38 @@ async function cancelRecovery(){
   await sb.auth.signOut();
   history.replaceState(null, "", location.pathname + location.search);
 }
-sb.auth.onAuthStateChange(event => { if (event === "PASSWORD_RECOVERY") showRecovery(); });
+sb.auth.onAuthStateChange(event => {
+  if (event === "PASSWORD_RECOVERY") showRecovery();
+  else if (event === "SIGNED_IN" && !recoveryMode && !me) init();
+});
+// Link de confirmação vencido/já usado volta com #error=access_denied&error_code=otp_expired.
+// Sem tratar, a pessoa cai no login e fica em loop pedindo confirmação.
+const authLinkError = (() => {
+  const h = new URLSearchParams(location.hash.replace(/^#/, ""));
+  const q = new URLSearchParams(location.search);
+  return h.get("error_code") || h.get("error") || q.get("error_code") || q.get("error") || "";
+})();
+async function resendConfirmation(emailArg){
+  const email = (emailArg || $("email").value || "").trim().toLowerCase();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { alert("Digite seu e-mail no campo acima e toque em Reenviar e-mail de confirmação."); $("email").focus(); return; }
+  rememberInvite($("inviteCode").value);
+  const {error} = await sb.auth.resend({type:"signup", email, options:{emailRedirectTo:APP_URL}});
+  if (error) {
+    if (/rate|too many|seconds/i.test(error.message || ""))
+      return alert("Aguarde um minutinho e toque em Reenviar de novo (limite de e-mails). Confira também o spam.");
+    return alert(authErrorPt(error));
+  }
+  alert("Enviamos um NOVO link de confirmação para " + email + " ✅ Use só o e-mail mais recente (os antigos vencem), confira o spam e clique no link. Depois é só Entrar.");
+}
+function handleAuthLinkError(){
+  if (!authLinkError) return;
+  history.replaceState(null, "", location.pathname + location.search.replace(/[?&](error|error_code|error_description)=[^&]*/g, ""));
+  setTimeout(() => {
+    const email = $("email").value.trim();
+    if (confirm("Esse link de confirmação venceu ou já foi usado (o e-mail pode ter aberto sozinho).\n\nQuer que eu envie um link NOVO agora?" + (email ? "" : "\n\n(Se pedir, digite seu e-mail no campo e toque em Reenviar.)")))
+      resendConfirmation();
+  }, 400);
+}
 
 function authErrorPt(error){
   const m = String(error?.message || error || "");
@@ -619,8 +651,11 @@ async function signup(){
     options:{emailRedirectTo:APP_URL, data:{display_name:campos.nome, invite_code:invite}}
   });
   if (error) return alert(authErrorPt(error));
-  if (data.user && Array.isArray(data.user.identities) && data.user.identities.length === 0)
-    return alert("Esse e-mail já tem conta. Toque em Entrar com sua senha — o código convite continua guardado.");
+  if (data.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) {
+    if (confirm("Esse e-mail já tem conta (talvez só falte confirmar).\n\nEnviar um NOVO link de confirmação para " + campos.email + "?\nSe já confirmou antes, cancele e toque em Entrar."))
+      return resendConfirmation(campos.email);
+    return;
+  }
   if (data.session) { await init(); return; }
   alert(invite
     ? "Conta criada! Confirme o e-mail e entre — você cai direto na família do convite ✅"
@@ -632,7 +667,13 @@ async function login(){
   localStorage.setItem("familia_nome", campos.nome);
   rememberInvite($("inviteCode").value);
   const {error} = await sb.auth.signInWithPassword({email:campos.email, password:campos.password});
-  if (error) alert(authErrorPt(error)); else init();
+  if (!error) return init();
+  if (/email not confirmed/i.test(error.message || "")) {
+    if (confirm("Seu e-mail ainda não foi confirmado.\n\nEnviar um NOVO link de confirmação para " + campos.email + "? Use só o e-mail mais recente."))
+      return resendConfirmation(campos.email);
+    return;
+  }
+  alert(authErrorPt(error));
 }
 async function init(){
   if (recoveryMode) { showRecovery(); return; }
@@ -740,7 +781,7 @@ async function installApp(){
   await deferredInstall.userChoice.catch(() => {});
   deferredInstall = null; $("btnInstall").style.display = "none";
 }
-if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js?v=20261228-signup10", {updateViaCache:"none"}).then(r => r.update()).catch(() => {});
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js?v=20261228-confirm11", {updateViaCache:"none"}).then(r => r.update()).catch(() => {});
 async function joinFamily(){
   const code = normalizeInvite($("code").value);
   if (!code) return alert("Digite o código convite.");
@@ -1081,4 +1122,5 @@ if ($("inviteCode").value) rememberInvite($("inviteCode").value);
 renderCalendar();
 renderExtras();
 init();
+handleAuthLinkError();
 </script></body></html>
