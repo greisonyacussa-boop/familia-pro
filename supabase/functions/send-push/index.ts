@@ -1,36 +1,88 @@
 // Família Pro — push com app fechado (Web Push/VAPID), igual ao padrão da MárcIA.
-// Deploy: Supabase > Edge Functions > send-push, Verify JWT LIGADO (padrão).
+// Deploy: Supabase > Edge Functions > send-push, Verify JWT DESLIGADO
+// (a função autentica sozinha: `config` é público — só entrega a chave
+// pública VAPID; `test` e `{message_id}` exigem usuário logado).
 // Secrets (Supabase > Edge Functions > Secrets, nunca no chat/repo):
 //   VAPID_PUBLIC_KEY   -> chave pública (o app busca por aqui, não vai no código)
 //   VAPID_PRIVATE_KEY  -> chave privada, só aqui
 //   VAPID_SUBJECT      -> mailto:seu-email ou https://familia-pro-eight.vercel.app
 // Gerar o par: página /gerar-vapid do próprio app (roda no navegador, nada é enviado).
 //
-// Modos (POST, usuário logado):
-//   {action:"config"}     -> {configured, publicKey} para o app se inscrever
+// Modos (POST):
+//   {action:"config"}     -> {configured, publicKey, version} (sem login)
+//   GET ?action=config    -> idem (teste rápido no navegador p/ conferir deploy)
 //   {action:"test"}       -> push de teste para os aparelhos do próprio usuário
-//   {message_id:"..."}    -> push da mensagem/alerta para os OUTROS membros da família
+//   {message_id:"..."}    -> push da mensagem/alerta para os OUTROS membros
+//
+// v3 (28/12): config antes da autenticação, secrets com trim/validação sem
+// derrubar a função, chaves novas do Supabase (publishable/secret) aceitas,
+// marcador `version` em toda resposta para provar qual código está no ar.
 
 import { createClient } from "jsr:@supabase/supabase-js@2";
 // @ts-ignore: pacote npm sem tipos no Deno
 import webpush from "npm:web-push@3.6.7";
 
+const VERSION = "familia-pro-push-v3";
+
 const cors = {
   "access-control-allow-origin": "*",
-  "access-control-allow-headers": "authorization, x-client-info, apikey, content-type",
-  "access-control-allow-methods": "POST, OPTIONS",
+  "access-control-allow-headers":
+    "authorization, x-client-info, apikey, content-type, x-supabase-api-version",
+  "access-control-allow-methods": "GET, POST, OPTIONS",
 };
-const json = (body: unknown, status = 200) =>
-  new Response(JSON.stringify(body), {
+const json = (body: Record<string, unknown>, status = 200) =>
+  new Response(JSON.stringify({ version: VERSION, ...body }), {
     status,
     headers: { ...cors, "content-type": "application/json" },
   });
 
-const VAPID_PUBLIC = Deno.env.get("VAPID_PUBLIC_KEY") || "";
-const VAPID_PRIVATE = Deno.env.get("VAPID_PRIVATE_KEY") || "";
-const VAPID_SUBJECT = Deno.env.get("VAPID_SUBJECT") || "https://familia-pro-eight.vercel.app";
-const configured = Boolean(VAPID_PUBLIC && VAPID_PRIVATE);
-if (configured) webpush.setVapidDetails(VAPID_SUBJECT, VAPID_PUBLIC, VAPID_PRIVATE);
+// Secret colado à mão pode vir com espaço/quebra/aspas: limpa antes de usar.
+const env = (name: string) =>
+  (Deno.env.get(name) || "").trim().replace(/^["']|["']$/g, "").trim();
+
+// Chaves do projeto: aceita legado (anon/service_role) e novo (publishable/secret).
+function chaveProjeto(...nomes: string[]): string {
+  for (const n of nomes) {
+    const v = env(n);
+    if (!v) continue;
+    if (v.startsWith("{")) {
+      try {
+        const obj = JSON.parse(v);
+        const primeira = obj.default || Object.values(obj)[0];
+        if (typeof primeira === "string" && primeira) return primeira;
+      } catch { /* ignora e tenta o próximo nome */ }
+      continue;
+    }
+    return v;
+  }
+  return "";
+}
+
+const VAPID_PUBLIC = env("VAPID_PUBLIC_KEY");
+const VAPID_PRIVATE = env("VAPID_PRIVATE_KEY");
+const VAPID_SUBJECT = env("VAPID_SUBJECT") || "https://familia-pro-eight.vercel.app";
+
+// Pública VAPID válida: base64url de 65 bytes (87 chars, começa com "B").
+// Privada válida: base64url de 32 bytes (43 chars). Só formato, sem expor valor.
+const formatoOk = /^[A-Za-z0-9_-]+$/.test(VAPID_PUBLIC) &&
+  VAPID_PUBLIC.length >= 80 && VAPID_PUBLIC.length <= 90 &&
+  /^[A-Za-z0-9_-]+$/.test(VAPID_PRIVATE) &&
+  VAPID_PRIVATE.length >= 40 && VAPID_PRIVATE.length <= 48;
+
+let configured = false;
+let configErro = "";
+if (!VAPID_PUBLIC || !VAPID_PRIVATE) {
+  configErro = "vapid_missing";
+} else if (!formatoOk) {
+  configErro = "vapid_invalid_format";
+} else {
+  try {
+    webpush.setVapidDetails(VAPID_SUBJECT, VAPID_PUBLIC, VAPID_PRIVATE);
+    configured = true;
+  } catch {
+    configErro = "vapid_invalid";
+  }
+}
 
 type Sub = { id: string; endpoint: string; p256dh: string; auth: string };
 
@@ -64,29 +116,48 @@ async function enviarPara(
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
-  if (req.method !== "POST") return json({ ok: false, error: "method" }, 405);
 
+  const url = new URL(req.url);
+  let body: Record<string, unknown> = {};
+  if (req.method === "POST") {
+    try { body = await req.json(); } catch { /* corpo vazio */ }
+  } else if (req.method !== "GET") {
+    return json({ ok: false, error: "method" }, 405);
+  }
+  const action = String(body.action || url.searchParams.get("action") || "");
+
+  // Config é público (chave pública VAPID não é segredo) e NÃO exige login:
+  // se falhar aqui, o problema é deploy/secret, não sessão do usuário.
+  if (action === "config") {
+    return json({
+      ok: true,
+      configured,
+      publicKey: configured ? VAPID_PUBLIC : "",
+      ...(configured ? {} : { error: configErro || "vapid_not_configured" }),
+    });
+  }
+  if (req.method === "GET") return json({ ok: false, error: "action_required" }, 400);
+  if (!configured) {
+    return json({ ok: false, error: configErro || "vapid_not_configured" }, 503);
+  }
+
+  // Daqui em diante exige usuário logado (autenticação feita na função).
   const authHeader = req.headers.get("authorization") || "";
-  const sbUser = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_ANON_KEY")!, {
+  const anonKey = chaveProjeto(
+    "SUPABASE_ANON_KEY", "SUPABASE_PUBLISHABLE_KEY", "SUPABASE_PUBLISHABLE_KEYS",
+  );
+  const sbUser = createClient(env("SUPABASE_URL"), anonKey, {
     global: { headers: { authorization: authHeader } },
   });
   const { data: { user } } = await sbUser.auth.getUser();
   if (!user) return json({ ok: false, error: "unauthorized" }, 401);
 
-  let body: Record<string, unknown> = {};
-  try { body = await req.json(); } catch { /* corpo vazio */ }
-
-  if (body.action === "config") {
-    return json({ ok: true, configured, publicKey: configured ? VAPID_PUBLIC : "" });
-  }
-  if (!configured) return json({ ok: false, error: "vapid_not_configured" }, 503);
-
-  const sb = createClient(
-    Deno.env.get("SUPABASE_URL")!,
-    Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
+  const serviceKey = chaveProjeto(
+    "SUPABASE_SERVICE_ROLE_KEY", "SUPABASE_SECRET_KEY", "SUPABASE_SECRET_KEYS",
   );
+  const sb = createClient(env("SUPABASE_URL"), serviceKey);
 
-  if (body.action === "test") {
+  if (action === "test") {
     const { data: subs } = await sb.from("push_subscriptions")
       .select("id,endpoint,p256dh,auth").eq("user_id", user.id);
     if (!subs?.length) return json({ ok: false, error: "no_subscription" }, 404);
@@ -100,7 +171,7 @@ Deno.serve(async (req) => {
   }
 
   const messageId = String(body.message_id || "");
-  if (!messageId) return json({ ok: false, error: "message_id_required" }, 400);
+  if (!messageId) return json({ ok: false, error: "action_or_message_id_required" }, 400);
 
   const { data: msg } = await sb.from("family_messages")
     .select("id,family_id,user_id,author_name,kind,body,push_sent_at")

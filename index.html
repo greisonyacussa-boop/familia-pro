@@ -424,16 +424,38 @@ async function subscribePush(manual){
   }
   if (Notification.permission !== "granted") return false;
   const {data:cfg, error:cfgErr} = await sb.functions.invoke("send-push", {body:{action:"config"}});
-  if (cfgErr || !cfg?.configured) {
-    if (manual) alert("Alertas ainda não configurados no servidor (falta deploy/chaves VAPID). Avise o suporte.");
+  if (cfgErr || !cfg?.configured || !cfg?.publicKey) {
+    // Mostra o erro real do servidor (status/código) em vez de genérico:
+    // é o que permite diagnosticar deploy/secret sem adivinhar.
+    let detalhe = cfg?.error || "";
+    try {
+      const ctx = cfgErr?.context;
+      if (ctx?.status) detalhe = "HTTP " + ctx.status + (detalhe ? " " + detalhe : "");
+      const corpo = ctx?.clone ? await ctx.clone().json().catch(() => null) : null;
+      if (corpo?.error) detalhe = (ctx?.status ? "HTTP " + ctx.status + " " : "") + corpo.error;
+      if (corpo?.version) detalhe += " (" + corpo.version + ")";
+    } catch {}
+    if (manual) alert("Alertas não ativaram: o servidor respondeu " + (detalhe || cfgErr?.message || "sem configuração") + ". Manda esse print pro suporte.");
     return false;
   }
   const reg = await navigator.serviceWorker.ready;
   let sub = await reg.pushManager.getSubscription();
-  if (!sub) sub = await reg.pushManager.subscribe({
-    userVisibleOnly: true,
-    applicationServerKey: b64urlToBytes(cfg.publicKey)
-  });
+  // Inscrição antiga com outra chave VAPID trava o subscribe: refaz.
+  const chaveAtual = sub?.options?.applicationServerKey
+    ? btoa(String.fromCharCode(...new Uint8Array(sub.options.applicationServerKey))).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"")
+    : null;
+  if (sub && chaveAtual && chaveAtual !== cfg.publicKey) { await sub.unsubscribe().catch(() => {}); sub = null; }
+  if (!sub) {
+    try {
+      sub = await reg.pushManager.subscribe({
+        userVisibleOnly: true,
+        applicationServerKey: b64urlToBytes(cfg.publicKey)
+      });
+    } catch (e) {
+      if (manual) alert("Não consegui inscrever este aparelho nos alertas: " + (e?.message || e));
+      return false;
+    }
+  }
   const j = sub.toJSON();
   const {error} = await sb.from("push_subscriptions").upsert({
     user_id: me.id, endpoint: j.endpoint,

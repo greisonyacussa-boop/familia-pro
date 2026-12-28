@@ -3,6 +3,7 @@
 [functions.cakto-webhook]
 verify_jwt = false
 
-# send-push exige usuário logado (Verify JWT LIGADO, padrão do Supabase).
+# send-push autentica sozinha (config público; test/message exigem login
+# validado na função), então Verify JWT fica DESLIGADO no gateway.
 [functions.send-push]
-verify_jwt = true
+verify_jwt = false

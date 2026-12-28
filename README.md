@@ -53,12 +53,12 @@ Validação: sintaxe JS conferida (`node --check` ok); não rodou visual/Supabas
 - **Web Push/VAPID igual à MárcIA**: mensagem, alerta rápido e "comprei/não achei" disparam push para os **outros membros** mesmo com o app fechado. Quem enviou não recebe o próprio push. Cada mensagem dispara uma vez (`push_sent_at`); aparelho expirado (404/410) é removido sozinho.
 - **Orientação na tela**: card "📲 Adicione à tela inicial" na aba Família (Android Chrome ⋮ > Instalar app; iPhone/iPad Safari Compartilhar > Adicionar à Tela de Início; depois ativar alertas e testar) + card equivalente na `/vendas` e FAQ. Botão de instalação (beforeinstallprompt) fica nesse card.
 - **Cliente**: aba Família → **Ativar alertas neste aparelho** (pede permissão, inscreve no PushManager e salva em `push_subscriptions`, RLS só do dono) + **Testar alerta com app fechado**. Aparelho já autorizado é recadastrado sozinho ao entrar. No iPhone precisa instalar o PWA na tela inicial antes.
-- **Servidor**: Edge Function `supabase/functions/send-push` (Verify JWT **ligado**): modos `config` (entrega a chave pública ao app), `test` (push para si) e `{message_id}` (só o autor dispara, para os outros membros).
+- **Servidor**: Edge Function `supabase/functions/send-push` (Verify JWT **desligado** — a função autentica sozinha): modos `config` (público, entrega a chave pública VAPID ao app), `test` (push para si, exige login) e `{message_id}` (só o autor dispara, para os outros membros). Toda resposta traz `version: familia-pro-push-v3`.
 - **SQL**: rodar `supabase/push-28dez.sql` (também anexado ao `schema.sql`).
 
 ### Ativação push (um passo por vez, sem chave no chat)
 1. Rodar `supabase/push-28dez.sql` no SQL Editor do Supabase Família Pro.
-2. Supabase > Edge Functions: deploy `send-push` com o código de `supabase/functions/send-push/index.ts`, Verify JWT **ligado**.
+2. Supabase > Edge Functions: deploy `send-push` colando o código **exato** de `supabase/functions/send-push/index.ts` (apagar todo o código anterior antes), Verify JWT **desligado**. Conferir o deploy abrindo `https://zcrzliodqslloqfvfitw.supabase.co/functions/v1/send-push?action=config` no navegador: tem que responder JSON com `"version":"familia-pro-push-v3"` e `"configured":true`. Se responder outra coisa, o código no ar não é o do repo.
 3. Abrir https://familia-pro-eight.vercel.app/gerar-vapid → **Gerar chaves** (roda no navegador, nada é enviado; gerar uma vez só).
 4. Supabase > Edge Functions > **Secrets**: colar `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` e `VAPID_SUBJECT` da página geradora. Chave privada nunca no chat/GitHub/print.
 5. No app (cada aparelho/membro): aba Família → **Ativar alertas** → **Testar alerta** → fechar o app e conferir a notificação. Depois mandar mensagem de outra conta e conferir.
