@@ -120,6 +120,12 @@ nav.tabs button{background:transparent;color:#cfc9ee;box-shadow:none;padding:9px
 nav.tabs button .ic{font-size:20px;line-height:1}
 nav.tabs button.on{background:linear-gradient(135deg,#38bdf8,#7c3aed);color:#fff}
 .planbox{border-radius:18px;padding:15px;background:linear-gradient(135deg,#1e1b4b,#312e81);color:#fff}
+.install-help{border:2px solid #c4b5fd;background:linear-gradient(180deg,#fff,#f6f2ff)}
+.install-help .platform{background:#fff;border:1.5px solid var(--line);border-radius:16px;padding:13px 14px;margin-top:10px}
+.install-help .platform b{font-size:16px}
+.install-help ol{margin:8px 0 2px;padding-left:22px;color:#3d3860;font-size:14.5px;line-height:1.55}
+.install-help .after{margin:12px 0 0;color:var(--mut);font-size:14px;line-height:1.5}
+
 .planbox b{font-size:18px}.planbox p{margin:5px 0 10px;opacity:.88;font-size:14px}
 #lockCard{display:none;border:2px solid #f59e0b}
 section.tab{display:none}section.tab.on{display:block;animation:fade .22s ease}
@@ -320,8 +326,25 @@ section.tab{display:none}section.tab.on{display:block;animation:fade .22s ease}
       <div class="row"><input id="myName2" placeholder="Seu nome (quem marca)"><button class="sec shrink" onclick="saveName()">Salvar</button></div>
       <button class="ghost wide" id="btnAlerts" onclick="enableAlerts()">🔔 Ativar alertas neste aparelho</button>
       <button class="ghost wide" onclick="testPush()">📲 Testar alerta com app fechado</button>
-      <p class="sub" style="margin:0">Com os alertas ativados, mensagem e “não achei/comprei” chegam mesmo com o app fechado. No iPhone, instale o app na tela inicial antes de ativar.</p>
+      <p class="sub" style="margin:0">Com os alertas ativados, mensagem e “não achei/comprei” chegam mesmo com o app fechado. Para funcionar em cada aparelho, primeiro adicione o Família Pro à tela inicial — passo a passo logo abaixo. 👇</p>
     </div></div>
+    <div class="card install-help"><h3>📲 Adicione à tela inicial</h3>
+      <p class="sub" style="margin-bottom:4px">Faça isso em <b>cada celular da família</b>. É o que permite receber alerta mesmo com o app fechado — no iPhone, é obrigatório.</p>
+      <button class="wide" id="btnInstall" style="display:none;margin-top:10px" onclick="installApp()">📲 Instalar app neste aparelho</button>
+      <div class="platform"><b>🤖 Android (Chrome)</b><ol>
+        <li>Toque nos <b>três pontinhos ⋮</b> no canto do Chrome.</li>
+        <li>Toque em <b>“Instalar app”</b> ou <b>“Adicionar à tela inicial”</b>.</li>
+        <li>Confirme em <b>Instalar/Adicionar</b>.</li>
+        <li>Abra o Família Pro pelo <b>ícone novo</b> na tela inicial.</li>
+      </ol></div>
+      <div class="platform"><b>🍎 iPhone/iPad (Safari)</b><ol>
+        <li>Abra esta página no <b>Safari</b> (não funciona pelo Instagram/WhatsApp).</li>
+        <li>Toque em <b>Compartilhar ⬆️</b> na barra de baixo.</li>
+        <li>Role e toque em <b>“Adicionar à Tela de Início”</b>, depois <b>Adicionar</b>.</li>
+        <li>Abra o Família Pro pelo <b>ícone novo</b> — não pelo Safari.</li>
+      </ol></div>
+      <p class="after"><b>Depois de instalar:</b> entre na conta → aba <b>Família</b> → <b>Ativar alertas neste aparelho</b> → <b>Permitir</b> → <b>Testar alerta com app fechado</b> e feche o app para conferir. Se negou a permissão antes, libere as notificações do Família Pro nos ajustes do aparelho.</p>
+    </div>
     <div class="card"><h3>Criar ou entrar numa família</h3><div class="stack">
       <div class="row"><input id="famName" placeholder="Nome da família"><button class="shrink" onclick="createFamily()">Criar</button></div>
       <div class="row"><input id="code" placeholder="Código convite" style="text-transform:uppercase"><button class="shrink" onclick="joinFamily()">Entrar</button></div>
@@ -329,7 +352,6 @@ section.tab{display:none}section.tab.on{display:block;animation:fade .22s ease}
     <div class="card"><h3>💎 Plano Família Pro</h3><div id="planBox"></div>
       <div class="stack" style="margin-top:10px">
         <button class="wide" id="btnAssinar" onclick="assinar()">Assinar / renovar — R$ 14,90/mês</button>
-        <button class="ghost wide" id="btnInstall" style="display:none" onclick="installApp()">📲 Instalar app na tela inicial</button>
         <p class="sub" style="margin:0;text-align:center"><a href="/vendas">Conhecer o plano</a> • <a href="/termos">Termos</a> • <a href="/privacidade">Privacidade</a></p>
       </div></div>
     <button class="ghost wide" onclick="sb.auth.signOut();location.reload()">Sair da conta</button>
@@ -397,7 +419,7 @@ const b64urlToBytes = s => {
 };
 async function subscribePush(manual){
   if (!("serviceWorker" in navigator) || !("PushManager" in window) || !("Notification" in window)) {
-    if (manual) alert("Este navegador não suporta alerta com app fechado. No iPhone, instale o app na tela inicial e abra por ele.");
+    if (manual) alert("Alerta com app fechado ainda não disponível aqui. No iPhone/iPad: abra no Safari, Compartilhar ⬆️ > Adicionar à Tela de Início, abra pelo ícone novo e ative os alertas. No Android: Chrome > ⋮ > Instalar app.");
     return false;
   }
   if (Notification.permission !== "granted") return false;
@@ -423,7 +445,7 @@ async function subscribePush(manual){
   return true;
 }
 async function enableAlerts(){
-  if (!("Notification" in window)) return alert("Este navegador não suporta notificações.");
+  if (!("Notification" in window)) return alert("Notificações não disponíveis aqui. No iPhone/iPad, adicione o app à tela inicial pelo Safari (Compartilhar ⬆️ > Adicionar à Tela de Início), abra pelo ícone novo e tente de novo. Veja o passo a passo no card 📲 desta aba.");
   const p = await Notification.requestPermission();
   if (p !== "granted") return alert("Permissão de alerta não concedida. Libere nas configurações do navegador/app.");
   const ok = await subscribePush(true);
@@ -628,7 +650,7 @@ window.addEventListener("beforeinstallprompt", e => {
   const b = $("btnInstall"); if (b) b.style.display = "block";
 });
 async function installApp(){
-  if (!deferredInstall) return alert("No navegador, toque em ⋮ > Instalar app / Adicionar à tela inicial.");
+  if (!deferredInstall) return alert("Android (Chrome): ⋮ > Instalar app / Adicionar à tela inicial. iPhone/iPad (Safari): Compartilhar ⬆️ > Adicionar à Tela de Início. Depois abra pelo ícone novo e ative os alertas na aba Família.");
   deferredInstall.prompt();
   await deferredInstall.userChoice.catch(() => {});
   deferredInstall = null; $("btnInstall").style.display = "none";

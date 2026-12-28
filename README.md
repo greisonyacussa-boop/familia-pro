@@ -51,6 +51,7 @@ Validação: sintaxe JS conferida (`node --check` ok); não rodou visual/Supabas
 
 ## Push com app fechado (28/12)
 - **Web Push/VAPID igual à MárcIA**: mensagem, alerta rápido e "comprei/não achei" disparam push para os **outros membros** mesmo com o app fechado. Quem enviou não recebe o próprio push. Cada mensagem dispara uma vez (`push_sent_at`); aparelho expirado (404/410) é removido sozinho.
+- **Orientação na tela**: card "📲 Adicione à tela inicial" na aba Família (Android Chrome ⋮ > Instalar app; iPhone/iPad Safari Compartilhar > Adicionar à Tela de Início; depois ativar alertas e testar) + card equivalente na `/vendas` e FAQ. Botão de instalação (beforeinstallprompt) fica nesse card.
 - **Cliente**: aba Família → **Ativar alertas neste aparelho** (pede permissão, inscreve no PushManager e salva em `push_subscriptions`, RLS só do dono) + **Testar alerta com app fechado**. Aparelho já autorizado é recadastrado sozinho ao entrar. No iPhone precisa instalar o PWA na tela inicial antes.
 - **Servidor**: Edge Function `supabase/functions/send-push` (Verify JWT **ligado**): modos `config` (entrega a chave pública ao app), `test` (push para si) e `{message_id}` (só o autor dispara, para os outros membros).
 - **SQL**: rodar `supabase/push-28dez.sql` (também anexado ao `schema.sql`).
