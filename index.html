@@ -688,7 +688,7 @@ function renderAll(){
       ${souDono ? `<button class="ghost" onclick="regenCode()">Trocar código</button>` : ""}</div></div>
       ${!souDono ? `<button class="ghost wide" style="margin-top:10px" onclick="leaveFamily()">Sair desta família</button>` : ""}`;
     $("planBox").innerHTML = `<div class="planbox"><b>${esc(ps.label)}</b><p>${esc(ps.detalhe)}</p>
-      <p style="margin:0">R$ 14,90/mês para a família toda (até 12 membros) + taxa exibida no checkout. Compre com o e-mail do dono${family.owner_email ? `: <b>${esc(family.owner_email)}</b>` : ""}.</p></div>`;
+      <p style="margin:0">R$ 14,90/mês para a família toda (até 12 membros), total R$ 15,89/mês no checkout. Compre com o e-mail do dono${family.owner_email ? `: <b>${esc(family.owner_email)}</b>` : ""}.</p></div>`;
     $("lockCard").style.display = ps.active ? "none" : "block";
   } else {
     $("planBox").innerHTML = `<div class="planbox"><b>🎁 15 dias grátis</b><p>Crie sua família para começar. Depois R$ 14,90/mês para a família toda.</p></div>`;
