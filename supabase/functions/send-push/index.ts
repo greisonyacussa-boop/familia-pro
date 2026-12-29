@@ -40,7 +40,7 @@ try{if(/^B[A-Za-z0-9_-]{86}$/.test(pub)&&/^[A-Za-z0-9_-]{43}$/.test(priv)){webpu
 const fingerprint=configured?[...new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(pub)))].slice(0,12).map(b=>b.toString(16).padStart(2,"0")).join(""):"";
 const cors={"access-control-allow-origin":"https://familia-pro-eight.vercel.app","access-control-allow-headers":"authorization, apikey, content-type, x-client-info","access-control-allow-methods":"GET, POST, OPTIONS","cache-control":"no-store","content-type":"application/json"};
 const json=(data:Record<string,unknown>,status=200)=>new Response(JSON.stringify({version:VERSION,...data}),{status,headers:cors});
-const fail=(error:string,status=400)=>json({ok:false,error},status);
+const fail=(error:string,status=400)=>{if(status>=500)console.warn("push-v17:",error);return json({ok:false,error},status)};
 const now=()=>new Date().toISOString();
 async function send(sb:any,sub:any,payload:any){
  if(!cleanSub({endpoint:sub.endpoint,keys:{p256dh:sub.p256dh,auth:sub.auth}}))return {sent:0,expired:0,failed:1,retry:0};
@@ -105,8 +105,16 @@ Deno.serve(async req=>{
   if(!url||!key)return fail("server_configuration",503);
   const sb=createClient(url,String(key),{auth:{persistSession:false,autoRefreshToken:false}});
   if(action==="config"){
-   const {error}=await sb.from("family_push_outbox").select("message_id",{head:true}).limit(1);
-   return json({ok:true,configured,queueReady:!error,publicKey:configured?pub:"",publicKeyFingerprint:fingerprint});
+   const [queue,members,messages,devices]=await Promise.all([
+    sb.from("family_push_outbox").select("message_id",{head:true}).limit(0),
+    sb.from("family_members").select("family_id,user_id",{head:true}).limit(0),
+    sb.from("family_messages").select("id,family_id,user_id,kind,author_name,body",{head:true}).limit(0),
+    sb.from("push_subscriptions").select("id,enabled_at",{head:true}).limit(0)
+   ]);
+   const registrationReady=!members.error&&!devices.error;
+   const queueReady=!queue.error&&!messages.error&&!members.error&&!devices.error;
+   if(!queueReady)console.warn("push-v17: readiness",JSON.stringify({queue:queue.error?.code,membership:members.error?.code,messages:messages.error?.code,devices:devices.error?.code}));
+   return json({ok:true,configured,queueReady,registrationReady,revision:"20261229.2",publicKey:configured?pub:"",publicKeyFingerprint:fingerprint});
   }
   if(req.method!=="POST")return fail("method",405);
   if(action==="dispatch")return await dispatch(sb,String(body.message_id||""),String(body.token||""));

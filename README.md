@@ -54,13 +54,16 @@ Validação: sintaxe JS conferida (`node --check` ok); não rodou visual/Supabas
 
 1. No projeto Supabase **familia-pro** (ref `zcrzliodqslloqfvfitw`), publique a Edge Function existente **send-push**, substituindo `index.ts` pelo arquivo em `supabase/functions/send-push/index.ts`. O arquivo é autossuficiente. Deixe **Verify JWT OFF**: a função valida o JWT nas ações de usuário e um token aleatório por mensagem na fila.
 2. Em Edge Functions > Secrets, preserve as chaves VAPID existentes (`VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT`). Apenas se ausentes, gere um par em `/gerar-vapid` e salve nos Secrets. Nunca envie a chave privada em chat ou GitHub. Se o par mudar, os aparelhos precisam reativar.
-3. Rode **somente** `supabase/push-automatico.sql` no SQL Editor do projeto correto. Instala extensões pg_net/pg_cron, a fila e o gatilho de novos alertas, sem apagar mensagens, listas ou usuários. Reexecutável. Não reenvia mensagens antigas. As inscrições legadas ficam inativas até opt-in v17. A fila tenta até três vezes falhas transitórias totais, durante 30 minutos.
-4. Abra `https://zcrzliodqslloqfvfitw.supabase.co/functions/v1/send-push?action=config`; deve retornar `version: familia-pro-push-v17`, `configured: true` e `queueReady: true`. A chave pública pode aparecer; a privada nunca.
+3. Rode `supabase/push-automatico.sql` no SQL Editor do projeto correto. Instala extensões pg_net/pg_cron, a fila e o gatilho de novos alertas, sem apagar mensagens, listas ou usuários. Reexecutável. Não reenvia mensagens antigas. As inscrições legadas ficam inativas até opt-in v17. A fila tenta até três vezes falhas transitórias totais, durante 30 minutos.
+   Depois, rode `supabase/push-permissoes-v17.sql` para conceder ao servidor somente as colunas necessárias em membros e mensagens. O v17.2 verifica essas permissões sem conceder acesso ao navegador.
+4. Abra `https://zcrzliodqslloqfvfitw.supabase.co/functions/v1/send-push?action=config`; deve retornar `version: familia-pro-push-v17`, `configured: true` `queueReady: true` e `registrationReady: true`. A chave pública pode aparecer; a privada nunca.
 5. No app: Família > Notificações do aparelho > Ativar notificações > Permitir > Enviar teste. Faça isso em cada aparelho. No iPhone/iPad com iOS 16.4+, instale pelo Safari na tela inicial e abra pelo ícone.
 6. Teste de ponta a ponta: dois membros distintos da mesma família; feche o app de um, marque um item ou envie uma mensagem no outro. Confira a notificação no aparelho fechado. O teste isolado só confirma a aceitação pelo serviço de push; o teste com os dois aparelhos confirma a entrega real. Não há garantia se o sistema bloquear notificações, estiver offline ou o navegador tiver sido forçado a parar.
 7. A opção de mostrar detalhes na notificação é desligada por padrão. Para mudar, altere a caixa e toque em Salvar preferências. O botão Desativar cancela a inscrição neste aparelho. A entrega é para membros atuais, não para quem enviou.
 
-Validação local: `node --test tests/push.test.mjs` e verificação de sintaxe. O ambiente Supabase real deve ser conferido após implantação.
+Na versão 17.2, use **Verificar conexão** ou **Atualizar app** na aba Família. O service worker verifica novas versões ao voltar ao app, sem apagar o login ou os dados.
+
+Validação local: `node --test tests/*.test.mjs` e verificação de sintaxe. O ambiente Supabase real deve ser conferido após implantação.
 
 ## Integração Telegram antiga (28/12) — desativada, não necessária para Web Push
 - **Como funciona**: marcou ✅ comprou / ❌ não achei / 🛒 falta ou mandou mensagem/alerta no app → o bot avisa os **outros membros na hora** pela notificação normal do Telegram, mesmo com o Família Pro fechado. Quem fez não recebe o próprio aviso. Se ninguém receber no Telegram, o app tenta o push do aparelho (reserva) e avisa na tela se nenhum canal entregou.

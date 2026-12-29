@@ -5,7 +5,7 @@
 <link rel="manifest" href="/manifest.webmanifest"><link rel="icon" href="/icon.svg">
 <link rel="apple-touch-icon" href="/icon.svg"><meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<script src="/config.js?v=20261229-push17"></script>
+<script src="/config.js?v=20261229-push17r2"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <style>
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -330,7 +330,8 @@ section.tab{display:none}section.tab.on{display:block;animation:fade .22s ease}
         <button class="wide" id="pushActivate" onclick="activatePush()" disabled>Ativar notificações</button>
         <div class="row"><button class="sec" id="pushTest" onclick="testPush()" disabled>Enviar teste</button><button class="ghost" id="pushDisable" onclick="disablePush()" disabled>Desativar</button></div>
         <label class="sub" style="display:flex;align-items:center;gap:8px"><input id="pushPreview" type="checkbox" style="width:auto" disabled> Mostrar nome e conteúdo na notificação (inclusive na tela bloqueada)</label>
-        <p class="sub">Ative em cada aparelho. No iPhone/iPad, é necessário instalar na tela inicial antes de ativar os avisos.</p>
+        <div class="row"><button class="ghost" id="pushCheck" onclick="refreshPushStatus()">Verificar conexão</button><button class="ghost" id="pushUpdate" onclick="refreshAppShell()">Atualizar app</button></div>
+        <p class="sub">Ative em cada aparelho. No iPhone/iPad, é necessário instalar na tela inicial antes de ativar os avisos. · Versão 17.2</p>
       </div></div>
     <div class="card"><h3>Seu perfil</h3><div class="stack">
       <div class="row"><input id="myName2" placeholder="Seu nome (quem marca)"><button class="sec shrink" onclick="saveName()">Salvar</button></div>
@@ -710,9 +711,29 @@ async function installApp(){
 const PUSH_VERSION = "familia-pro-push-v17";
 const PUSH_OWNER = "familia_push_owner_v17";
 let pushConfig = null, pushBusy = false, pushActive = false, pushRefreshId = 0;
-const pushWorker = "serviceWorker" in navigator
-  ? navigator.serviceWorker.register("/sw.js?v=20261229-push17", {updateViaCache:"none"}).catch(()=>null)
-  : Promise.resolve(null);
+let pushWorker = null, lastWorkerCheck=0;
+function getPushWorker(){
+  if(!("serviceWorker" in navigator))return Promise.resolve(null);
+  if(!pushWorker)pushWorker=navigator.serviceWorker.register("/sw.js", {updateViaCache:"none"}).catch(()=>{pushWorker=null;return null;});
+  return pushWorker;
+}
+async function checkWorkerUpdate(force=false){
+  if(!force && Date.now()-lastWorkerCheck<60000)return;
+  lastWorkerCheck=Date.now();
+  try{const reg=await getPushWorker();if(reg)await reg.update();}catch{}
+}
+getPushWorker();
+let hasWorkerController=!!navigator.serviceWorker?.controller;
+navigator.serviceWorker?.addEventListener("controllerchange",()=>{
+  if(hasWorkerController){const btn=$("pushUpdate");if(btn)btn.textContent="Nova versão • atualizar";}
+  hasWorkerController=true;
+});
+async function refreshAppShell(){
+  if(pushBusy)return;
+  $("pushUpdate").disabled=true;
+  await checkWorkerUpdate(true);
+  location.reload();
+}
 function pushSupported(){
   return isSecureContext && "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
 }
@@ -726,6 +747,8 @@ function pushButtons(){
   $("pushDisable").disabled=pushBusy || !pushSupported();
   $("pushPreview").disabled=pushBusy || !pushConfig || !family;
   $("pushActivate").textContent=pushActive?"Salvar preferências":"Ativar notificações";
+  $("pushCheck").disabled=pushBusy;
+  $("pushUpdate").disabled=pushBusy;
 }
 function pushMessage(err){
   const messages={wait_between_tests:"Aguarde 30 segundos antes de testar novamente.",
@@ -734,10 +757,21 @@ function pushMessage(err){
     no_subscription:"Ative as notificações neste aparelho primeiro.",
     join_family_first:"Entre em uma família primeiro.",
     unauthorized:"Entre novamente na sua conta.",
-    push_delivery_failed:"O serviço de notificações não aceitou o teste. Tente mais tarde."};
-  return messages[err?.message] || "Não consegui conectar ao serviço de notificações. Tente novamente.";
+    push_delivery_failed:"O serviço de notificações não aceitou o teste. Tente mais tarde.",
+    membership_unavailable:"Servidor temporariamente sem acesso à família (P17-MEM). Verifique novamente.",
+    registration_unavailable:"Servidor temporariamente indisponível para cadastro (P17-REG).",
+    register_failed:"O aparelho não foi cadastrado no servidor (P17-REG). Tente novamente.",
+    subscription_unavailable:"Não foi possível consultar a inscrição (P17-SUB). Tente novamente.",
+    invalid_subscription:"Inscrição do aparelho incompatível (P17-KEY). Desative e ative novamente.",
+    worker_unavailable:"O componente de notificações não carregou. Toque em Atualizar app.",
+    worker_timeout:"O componente de notificações demorou a iniciar. Toque em Atualizar app.",
+    old_server:"Versão do servidor incompatível. Toque em Atualizar app.",
+    request_failed:"O servidor não conseguiu concluir o pedido (P17-SRV).",
+    timeout:"A conexão demorou demais. Confira a internet e tente novamente.",
+    network:"Não consegui conectar ao serviço de notificações. Confira a conexão e tente novamente."};
+  return messages[err?.message] || ({NotAllowedError:"Permissão de notificações bloqueada. Libere nas configurações.",NotSupportedError:"Seu navegador não oferece suporte a notificações.",AbortError:"O navegador não conseguiu criar a inscrição. Confira a internet e tente novamente.",InvalidStateError:"Inscrição do navegador incompatível. Desative e ative novamente."}[err?.name]) || "Não foi possível ativar as notificações neste aparelho. Tente Atualizar app.";
 }
-async function pushCall(action,body={}){
+async function pushCall(action,body={},retryAuth=true){
   const headers={"Content-Type":"application/json",apikey:SUPABASE_ANON};
   if(action!=="config"){
     const {data:{session}}=await sb.auth.getSession();
@@ -745,17 +779,27 @@ async function pushCall(action,body={}){
     headers.Authorization="Bearer "+session.access_token;
   }
   const ctl=new AbortController(),timer=setTimeout(()=>ctl.abort(),20000);
+  let response,result;
   try{
-    const response=await fetch(SUPABASE_URL+"/functions/v1/send-push",{
-      method:"POST",headers,body:JSON.stringify({action,...body}),signal:ctl.signal});
-    const result=await response.json();
-    if(result.version!==PUSH_VERSION)throw new Error("old_server");
-    if(!response.ok || !result.ok)throw new Error(result.error||"request_failed");
-    return result;
+    response=await fetch(SUPABASE_URL+"/functions/v1/send-push",{
+      method:"POST",headers,body:JSON.stringify({action,...body}),signal:ctl.signal,cache:"no-store"});
+    try{result=await response.json();}catch{throw new Error("request_failed");}
+  }catch(err){
+    if(err?.name==="AbortError")throw new Error("timeout");
+    if(err instanceof TypeError)throw new Error("network");
+    throw err;
   }finally{clearTimeout(timer);}
+  if(response.status===401 && action!=="config" && retryAuth){
+    const refreshed=await sb.auth.refreshSession();
+    if(!refreshed.error && refreshed.data?.session?.user?.id===me?.id)return pushCall(action,body,false);
+  }
+  if(response.status===401)throw new Error("unauthorized");
+  if(result.version!==PUSH_VERSION)throw new Error("old_server");
+  if(!response.ok || !result.ok)throw new Error(result.error||"request_failed");
+  return result;
 }
 async function pushRegistration(){
-  if(!await pushWorker)throw new Error("worker_unavailable");
+  if(!await getPushWorker())throw new Error("worker_unavailable");
   return await Promise.race([navigator.serviceWorker.ready,
     new Promise((_,reject)=>setTimeout(()=>reject(new Error("worker_timeout")),10000))]);
 }
@@ -781,7 +825,7 @@ async function refreshPushStatus(){
   try{
     const cfg=await pushCall("config");
     if(id!==pushRefreshId)return;
-    if(!cfg.configured || !cfg.queueReady || !cfg.publicKey){
+    if(!cfg.configured || !cfg.queueReady || cfg.registrationReady===false || !cfg.publicKey){
       pushStatus("Envio com app fechado ainda não configurado no servidor. Os alertas dentro do app continuam funcionando.");return;
     }
     pushConfig=cfg;
@@ -794,10 +838,10 @@ async function refreshPushStatus(){
       if(pushActive)$("pushPreview").checked=result.preview===true;
     }
     pushStatus(pushActive?"✅ Ativadas neste aparelho. Envie um teste.":"Pronto para ativar. Toque no botão e permita as notificações.");
-  }catch{
+  }catch(err){
     if(id!==pushRefreshId)return;
     pushConfig=null;
-    pushStatus("Serviço de envio ainda indisponível. Os alertas dentro do app continuam funcionando.");
+    pushStatus(pushMessage(err));
   }finally{if(id===pushRefreshId)pushButtons();}
 }
 async function activatePush(){
@@ -805,7 +849,7 @@ async function activatePush(){
   pushBusy=true;++pushRefreshId;pushButtons();
   try{
     // Permission request must be the direct result of this tap (especially iOS).
-    const permission=await Notification.requestPermission();
+    const permission=Notification.permission==="granted"?"granted":await Notification.requestPermission();
     if(permission!=="granted"){pushStatus("Permissão não concedida. Libere as notificações nas configurações.");return;}
     const reg=await pushRegistration(), key=vapidBytes(pushConfig.publicKey);
     let sub=await reg.pushManager.getSubscription();
@@ -863,7 +907,7 @@ navigator.serviceWorker?.addEventListener("message",event=>{
   if(event.data?.type==="family-push-open" && me){goTab("hoje");if(family)load();}
 });
 document.addEventListener("visibilitychange",()=>{
-  if(!document.hidden && $("tab-familia").classList.contains("on"))refreshPushStatus();
+  if(!document.hidden){checkWorkerUpdate();if($("tab-familia").classList.contains("on"))refreshPushStatus();}
 });
 
 async function joinFamily(){
