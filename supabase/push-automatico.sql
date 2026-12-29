@@ -1,7 +1,11 @@
 -- Família Pro: notificações push automáticas. Executar no projeto zcrzliodqslloqfvfitw
 -- após publicar send-push v17. Não envia alertas antigos e não altera famílias/listas.
 begin;
-create extension if not exists pg_net;
+create extension if not exists pg_net with schema extensions;
+-- The internal request contains only short-lived message-bound tokens, not service secrets.
+-- Keep the managed net schema outside the Data API; its owner may retain PUBLIC grants.
+revoke all on schema net from public, anon, authenticated;
+revoke all on all tables in schema net from public, anon, authenticated;
 create extension if not exists pg_cron;
 create table if not exists public.push_subscriptions(
  id uuid primary key default gen_random_uuid(),
