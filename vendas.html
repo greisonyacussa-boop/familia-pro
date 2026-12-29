@@ -37,17 +37,17 @@ footer{opacity:.85;font-size:14px;margin-top:26px}footer a{color:#a5d8ff}
 <div class="card"><h2>O que tem dentro</h2><div class="grid">
 <div class="feat"><b>📅 Calendário da família</b><p>Escola, médico, aniversário e compromisso, cada pessoa com sua cor.</p></div>
 <div class="feat"><b>🛒 Lista em tempo real</b><p>Duas pessoas no mercado ao mesmo tempo: falta, comprado ou não achei, com quem marcou.</p></div>
-<div class="feat"><b>💬 Alertas da família</b><p>“Não achei o leite”, “cheguei no mercado”, “acabou aqui” — aviso na hora dentro do app para quem estiver com ele aberto.</p></div>
+<div class="feat"><b>💬 Alertas da família</b><p>“Não achei o leite”, “cheguei no mercado”, “acabou aqui” — aviso em tempo real no app; notificações do aparelho quando habilitadas e autorizadas.</p></div>
 <div class="feat"><b>📁 Documentos</b><p>Pastas Família, Casa, Finanças, Trabalho… guardando o link do documento.</p></div>
 <div class="feat"><b>💰 Gastos da família</b><p>Saldo do mês, orçamento com limite e para onde o dinheiro está indo.</p></div>
 <div class="feat"><b>✅ Tarefas</b><p>Por categoria, com responsável e prazo. Do caos às listas.</p></div>
 <div class="feat"><b>🍽️ Refeições da semana</b><p>Jantar planeado e ingredientes direto para a lista de compras.</p></div>
 <div class="feat"><b>📍 Chegaram bem</b><p>Cada um compartilha a localização só quando quer, tocando no botão. Sem rastreio escondido.</p></div>
 </div>
-<p class="small" style="color:#6d6785;opacity:1">Sendo honesto: documento é guardado por link (Drive/foto/PDF), localização é o ponto no momento do toque (não é rastreio contínuo) e alerta aparece dentro do app em tempo real (com o app fechado, fica salvo para ver ao abrir; não é notificação do aparelho).</p></div>
+<p class="small" style="color:#6d6785;opacity:1">Sendo honesto: documento é guardado por link (Drive/foto/PDF), localização é o ponto no momento do toque (não é rastreio contínuo) e alertas aparecem em tempo real no app e ficam salvos no histórico. Notificações com app fechado dependem de ativação no servidor e permissão do aparelho.</p></div>
 
 <div class="card"><h2>🔔 Como o alerta funciona</h2>
-<p>Alguém no mercado marca <b>“não achei o leite”</b> ou manda um recado: quem estiver com o Família Pro <b>aberto</b> vê o aviso na hora, dentro do app — sem precisar de Telegram nem outro aplicativo. Com o app fechado, o recado fica salvo em <b>Últimos alertas</b> para ver ao abrir. Sendo direto: hoje ele <b>não manda notificação com o app fechado</b>.</p>
+<p>Alguém no mercado marca <b>“não achei o leite”</b> ou manda um recado: os demais membros veem o aviso dentro do app. Quando o serviço de notificações estiver disponível e ativado no aparelho, o aviso também pode chegar com o app fechado. Ele fica salvo em <b>Últimos alertas</b>, sem depender de Telegram.</p>
 <p class="small" style="color:#6d6785;opacity:1;margin-bottom:0">Quer abrir mais rápido? Adicione à tela inicial (opcional): Android Chrome ⋮ → Instalar app/Adicionar à tela inicial; iPhone Safari Compartilhar ⬆️ → Adicionar à Tela de Início.</p></div>
 
 <div class="card"><h2>Preço simples</h2>
@@ -65,7 +65,7 @@ footer{opacity:.85;font-size:14px;margin-top:26px}footer a{color:#a5d8ff}
 
 <div class="card"><h2>Perguntas frequentes</h2>
 <details><summary>Precisa baixar aplicativo?</summary><p>Não precisa de loja de aplicativos: funciona no navegador do celular. Se quiser, adicione à tela inicial para abrir pelo ícone (opcional): Android Chrome ⋮ → Instalar app; iPhone Safari Compartilhar ⬆️ → Adicionar à Tela de Início.</p></details>
-<details><summary>O alerta chega com o app fechado?</summary><p>Não. O aviso aparece na hora dentro do app para quem estiver com ele aberto; com o app fechado, fica salvo em Últimos alertas para ver ao abrir. Não precisa de Telegram.</p></details>
+<details><summary>O alerta chega com o app fechado?</summary><p>Quando o serviço de notificações estiver disponível, ative na aba Família e autorize no aparelho. No iPhone/iPad, abra pelo ícone instalado na tela inicial. A entrega depende da internet e das permissões; o aviso sempre fica no histórico.</p></details>
 <details><summary>Como minha família entra?</summary><p>Você copia o código convite e manda para quem quiser. A pessoa cria a conta já com o código e entra direto na sua família.</p></details>
 <details><summary>O teste grátis pede cartão?</summary><p>Não. São 15 dias grátis; só assina se quiser continuar. Um teste por conta.</p></details>
 <details><summary>Comprei com outro e-mail, e agora?</summary><p>A assinatura é liberada pelo e-mail do dono da família. Compre com o mesmo e-mail da conta que criou a família; se pagou antes de criar, ao criar a família com esse e-mail ela já nasce ativa. Travou? Chama no suporte.</p></details>
@@ -81,3 +81,4 @@ if (cfg.checkoutUrl) document.getElementById("ctaAssinar").href = cfg.checkoutUr
 else document.getElementById("ctaAssinar").addEventListener("click", e => { e.preventDefault(); alert("Assinatura abrindo em breve — comece pelos 15 dias grátis 🙂"); location.href = "/"; });
 if (cfg.suporteWhatsApp) document.getElementById("suporte").href = cfg.suporteWhatsApp;
 </script></body></html>
+

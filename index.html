@@ -5,7 +5,7 @@
 <link rel="manifest" href="/manifest.webmanifest"><link rel="icon" href="/icon.svg">
 <link rel="apple-touch-icon" href="/icon.svg"><meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<script src="/config.js?v=20261228-interno1"></script>
+<script src="/config.js?v=20261229-push17"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <style>
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -323,8 +323,15 @@ section.tab{display:none}section.tab.on{display:block;animation:fade .22s ease}
     <div class="card"><h3>👨‍👩‍👧 Minha família</h3><p class="sub" id="famInfo2"></p>
       <div class="members" id="membersFam"></div>
       <div id="codeBox" style="margin-top:12px"></div></div>
-    <div class="card"><h3>🔔 Alertas dentro do app</h3>
-      <p class="sub">Quando alguém marcar ✅ comprou, ❌ não achei, 🛒 falta ou mandar mensagem, o aviso aparece <b>na hora dentro do Família Pro</b> para quem estiver com o app aberto — sem precisar de Telegram nem outro aplicativo. Quem fez a ação não recebe o próprio aviso. Com o app fechado, o recado fica salvo em <b>Últimos alertas</b> para ver ao abrir.</p></div>
+    <div class="card"><h3>🔔 Notificações do aparelho</h3>
+      <p class="sub">Receba avisos de compras, itens faltando e mensagens dos outros membros da família, mesmo com o app fechado, quando o serviço estiver ativo e autorizado no aparelho. Os avisos também ficam em <b>Últimos alertas</b>.</p>
+      <div class="stack">
+        <p id="pushStatus" class="sub" role="status" aria-live="polite">Verificando notificações…</p>
+        <button class="wide" id="pushActivate" onclick="activatePush()" disabled>Ativar notificações</button>
+        <div class="row"><button class="sec" id="pushTest" onclick="testPush()" disabled>Enviar teste</button><button class="ghost" id="pushDisable" onclick="disablePush()" disabled>Desativar</button></div>
+        <label class="sub" style="display:flex;align-items:center;gap:8px"><input id="pushPreview" type="checkbox" style="width:auto" disabled> Mostrar nome e conteúdo na notificação (inclusive na tela bloqueada)</label>
+        <p class="sub">Ative em cada aparelho. No iPhone/iPad, é necessário instalar na tela inicial antes de ativar os avisos.</p>
+      </div></div>
     <div class="card"><h3>Seu perfil</h3><div class="stack">
       <div class="row"><input id="myName2" placeholder="Seu nome (quem marca)"><button class="sec shrink" onclick="saveName()">Salvar</button></div>
     </div></div>
@@ -343,7 +350,7 @@ section.tab{display:none}section.tab.on{display:block;animation:fade .22s ease}
         <li>Role e toque em <b>“Adicionar à Tela de Início”</b>, depois <b>Adicionar</b>.</li>
         <li>Abra o Família Pro pelo <b>ícone novo</b> — não pelo Safari.</li>
       </ol></div>
-      <p class="after"><b>Depois de instalar:</b> abra pelo ícone novo e entre na conta. Os alertas da família aparecem dentro do app, em tempo real, enquanto ele estiver aberto.</p>
+      <p class="after"><b>Depois de instalar:</b> abra pelo ícone novo e entre na conta. Na aba Família, ative as notificações e envie um teste neste aparelho.</p>
     </div>
     <div class="card"><h3>Criar ou entrar numa família</h3><div class="stack">
       <div class="row"><input id="famName" placeholder="Nome da família"><button class="shrink" onclick="createFamily()">Criar</button></div>
@@ -354,7 +361,7 @@ section.tab{display:none}section.tab.on{display:block;animation:fade .22s ease}
         <button class="wide" id="btnAssinar" onclick="assinar()">Assinar / renovar — R$ 14,90/mês</button>
         <p class="sub" style="margin:0;text-align:center"><a href="/vendas">Conhecer o plano</a> • <a href="/termos">Termos</a> • <a href="/privacidade">Privacidade</a></p>
       </div></div>
-    <button class="ghost wide" onclick="sb.auth.signOut();location.reload()">Sair da conta</button>
+    <button class="ghost wide" onclick="logoutFamily()">Sair da conta</button>
   </section>
 
   <nav class="tabs">
@@ -401,6 +408,7 @@ function goTab(t){
   document.querySelectorAll("section.tab").forEach(s=>s.classList.toggle("on", s.id==="tab-"+t));
   document.querySelectorAll("nav.tabs button").forEach(b=>b.classList.toggle("on", b.dataset.tab===t));
   window.scrollTo({top:0,behavior:"smooth"});
+  if(t==="familia")refreshPushStatus();
 }
 function myDisplayName(){
   return ($("myName2").value || $("myName").value || localStorage.getItem("familia_nome")
@@ -698,7 +706,166 @@ async function installApp(){
   await deferredInstall.userChoice.catch(() => {});
   deferredInstall = null; $("btnInstall").style.display = "none";
 }
-if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js?v=20261228-interno1", {updateViaCache:"none"}).then(r => r.update()).catch(() => {});
+// Device opt-in; sending is handled by the database outbox, never by this tab.
+const PUSH_VERSION = "familia-pro-push-v17";
+const PUSH_OWNER = "familia_push_owner_v17";
+let pushConfig = null, pushBusy = false, pushActive = false, pushRefreshId = 0;
+const pushWorker = "serviceWorker" in navigator
+  ? navigator.serviceWorker.register("/sw.js?v=20261229-push17", {updateViaCache:"none"}).catch(()=>null)
+  : Promise.resolve(null);
+function pushSupported(){
+  return isSecureContext && "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
+}
+function pushIsIOS(){
+  return /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform==="MacIntel" && navigator.maxTouchPoints>1);
+}
+function pushStatus(text){ $("pushStatus").textContent=text; }
+function pushButtons(){
+  $("pushActivate").disabled=pushBusy || !pushConfig || !family;
+  $("pushTest").disabled=pushBusy || !pushActive || !pushConfig;
+  $("pushDisable").disabled=pushBusy || !pushSupported();
+  $("pushPreview").disabled=pushBusy || !pushConfig || !family;
+  $("pushActivate").textContent=pushActive?"Salvar preferências":"Ativar notificações";
+}
+function pushMessage(err){
+  const messages={wait_between_tests:"Aguarde 30 segundos antes de testar novamente.",
+    device_limit:"Limite de aparelhos atingido. Desative um aparelho antigo.",
+    subscription_expired:"A inscrição expirou. Ative as notificações novamente.",
+    no_subscription:"Ative as notificações neste aparelho primeiro.",
+    join_family_first:"Entre em uma família primeiro.",
+    unauthorized:"Entre novamente na sua conta.",
+    push_delivery_failed:"O serviço de notificações não aceitou o teste. Tente mais tarde."};
+  return messages[err?.message] || "Não consegui conectar ao serviço de notificações. Tente novamente.";
+}
+async function pushCall(action,body={}){
+  const headers={"Content-Type":"application/json",apikey:SUPABASE_ANON};
+  if(action!=="config"){
+    const {data:{session}}=await sb.auth.getSession();
+    if(!session || session.user.id!==me?.id)throw new Error("unauthorized");
+    headers.Authorization="Bearer "+session.access_token;
+  }
+  const ctl=new AbortController(),timer=setTimeout(()=>ctl.abort(),20000);
+  try{
+    const response=await fetch(SUPABASE_URL+"/functions/v1/send-push",{
+      method:"POST",headers,body:JSON.stringify({action,...body}),signal:ctl.signal});
+    const result=await response.json();
+    if(result.version!==PUSH_VERSION)throw new Error("old_server");
+    if(!response.ok || !result.ok)throw new Error(result.error||"request_failed");
+    return result;
+  }finally{clearTimeout(timer);}
+}
+async function pushRegistration(){
+  if(!await pushWorker)throw new Error("worker_unavailable");
+  return await Promise.race([navigator.serviceWorker.ready,
+    new Promise((_,reject)=>setTimeout(()=>reject(new Error("worker_timeout")),10000))]);
+}
+function vapidBytes(value){
+  const raw=atob(value.replace(/-/g,"+").replace(/_/g,"/")+"=".repeat((4-value.length%4)%4));
+  return Uint8Array.from(raw,c=>c.charCodeAt(0));
+}
+function sameVapid(sub,key){
+  const old=sub?.options?.applicationServerKey;
+  return !!old && new Uint8Array(old).length===key.length && new Uint8Array(old).every((v,i)=>v===key[i]);
+}
+async function refreshPushStatus(){
+  if(pushBusy || !me)return;
+  const id=++pushRefreshId;
+  pushConfig=null; pushActive=false; pushButtons();
+  if(!family){pushStatus("Entre em uma família para ativar os avisos.");return;}
+  if(pushIsIOS() && !(navigator.standalone || matchMedia("(display-mode: standalone)").matches)){
+    pushStatus("No iPhone/iPad, instale na tela inicial pelo Safari e abra pelo ícone para ativar.");return;
+  }
+  if(!pushSupported()){pushStatus("Este navegador não oferece notificações push. Use Chrome no Android ou o app instalado no iPhone/iPad.");return;}
+  if(Notification.permission==="denied"){pushStatus("Notificações bloqueadas. Libere nas configurações do aparelho/navegador.");return;}
+  pushStatus("Verificando serviço de notificações…");
+  try{
+    const cfg=await pushCall("config");
+    if(id!==pushRefreshId)return;
+    if(!cfg.configured || !cfg.queueReady || !cfg.publicKey){
+      pushStatus("Envio com app fechado ainda não configurado no servidor. Os alertas dentro do app continuam funcionando.");return;
+    }
+    pushConfig=cfg;
+    const reg=await pushRegistration(), sub=await reg.pushManager.getSubscription();
+    if(id!==pushRefreshId)return;
+    if(sub && Notification.permission==="granted" && localStorage.getItem(PUSH_OWNER)===me.id && sameVapid(sub,vapidBytes(cfg.publicKey))){
+      const result=await pushCall("status",{endpoint:sub.endpoint});
+      if(id!==pushRefreshId)return;
+      pushActive=result.registered===true;
+      if(pushActive)$("pushPreview").checked=result.preview===true;
+    }
+    pushStatus(pushActive?"✅ Ativadas neste aparelho. Envie um teste.":"Pronto para ativar. Toque no botão e permita as notificações.");
+  }catch{
+    if(id!==pushRefreshId)return;
+    pushConfig=null;
+    pushStatus("Serviço de envio ainda indisponível. Os alertas dentro do app continuam funcionando.");
+  }finally{if(id===pushRefreshId)pushButtons();}
+}
+async function activatePush(){
+  if(pushBusy||!pushConfig||!family||!pushSupported())return;
+  pushBusy=true;++pushRefreshId;pushButtons();
+  try{
+    // Permission request must be the direct result of this tap (especially iOS).
+    const permission=await Notification.requestPermission();
+    if(permission!=="granted"){pushStatus("Permissão não concedida. Libere as notificações nas configurações.");return;}
+    const reg=await pushRegistration(), key=vapidBytes(pushConfig.publicKey);
+    let sub=await reg.pushManager.getSubscription();
+    if(sub && (!sameVapid(sub,key) || (localStorage.getItem(PUSH_OWNER) && localStorage.getItem(PUSH_OWNER)!==me.id))){await sub.unsubscribe();sub=null;}
+    if(!sub)sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:key});
+    const result=await pushCall("register",{subscription:sub.toJSON(),preview:$("pushPreview").checked,user_agent:navigator.userAgent});
+    if(!result.registered)throw new Error("register_failed");
+    localStorage.setItem(PUSH_OWNER,me.id);
+    pushActive=true;
+    pushStatus("✅ Ativadas neste aparelho! Toque em Enviar teste para verificar.");
+  }catch(err){pushStatus(pushMessage(err));}finally{pushBusy=false;pushButtons();}
+}
+async function testPush(){
+  if(pushBusy||!pushActive)return;
+  pushBusy=true;pushButtons();
+  try{
+    const sub=await (await pushRegistration()).pushManager.getSubscription();
+    if(!sub)throw new Error("no_subscription");
+    const result=await pushCall("test",{endpoint:sub.endpoint});
+    if(!result.accepted)throw new Error("push_delivery_failed");
+    pushStatus("Teste aceito pelo serviço. Confira a notificação na barra do aparelho.");
+  }catch(err){
+    if(["subscription_expired","no_subscription"].includes(err?.message))pushActive=false;
+    pushStatus(pushMessage(err));
+  }finally{pushBusy=false;pushButtons();}
+}
+async function stopDevicePush(){
+  if(!pushSupported())return true;
+  try{
+    const reg=await pushRegistration(),sub=await reg.pushManager.getSubscription();
+    if(!sub){localStorage.removeItem(PUSH_OWNER);return true;}
+    let remote=false,local=false;
+    try{remote=(await pushCall("unregister",{endpoint:sub.endpoint})).ok===true;}catch{}
+    try{local=await sub.unsubscribe();}catch{}
+    if(remote||local){localStorage.removeItem(PUSH_OWNER);pushActive=false;return true;}
+  }catch{}
+  return false;
+}
+async function disablePush(){
+  if(pushBusy)return;
+  pushBusy=true;++pushRefreshId;pushButtons();
+  try{
+    const stopped=await stopDevicePush();
+    pushStatus(stopped?"Notificações desativadas neste aparelho.":"Não consegui desativar. Revogue a permissão nas configurações do navegador.");
+  }finally{pushBusy=false;pushButtons();}
+}
+async function logoutFamily(){
+  if(pushBusy)return;
+  pushBusy=true;pushButtons();
+  const stopped=await stopDevicePush();
+  if(!stopped)alert("Não foi possível cancelar as notificações deste aparelho. Por privacidade, revogue a permissão nas configurações do navegador.");
+  await sb.auth.signOut();location.reload();
+}
+navigator.serviceWorker?.addEventListener("message",event=>{
+  if(event.data?.type==="family-push-open" && me){goTab("hoje");if(family)load();}
+});
+document.addEventListener("visibilitychange",()=>{
+  if(!document.hidden && $("tab-familia").classList.contains("on"))refreshPushStatus();
+});
+
 async function joinFamily(){
   const code = normalizeInvite($("code").value);
   if (!code) return alert("Digite o código convite.");
@@ -858,7 +1025,7 @@ async function postMessage(body, kind = "mensagem", itemId = null){
     author_name:myDisplayName(), kind, body:body.trim().slice(0,500)
   }).select("id").single();
   if (error) { alert(error.message); return; }
-  // Alerta só dentro do app: realtime mostra banner p/ outros membros com app aberto; fechado, fica em Últimos alertas.
+  // Realtime continua funcionando; a fila do banco dispara o push após gravar a mensagem.
 }
 async function sendMessage(){ await postMessage($("msgBody").value, "mensagem"); $("msgBody").value = ""; load(); }
 async function quickAlert(texto){ await postMessage(texto, "alerta"); load(); }
@@ -1041,3 +1208,4 @@ renderExtras();
 init();
 handleAuthLinkError();
 </script></body></html>
+

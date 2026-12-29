@@ -1,5 +1,5 @@
 # Família Pro
-> **Decisão 28/12/2026 (Gleysson): alertas só dentro do app aberto.** Sem Telegram (nem todo mundo tem) e sem promessa de push com app fechado. Marcar comprou/não achei/falta ou mandar mensagem mostra banner+vibração na hora p/ outros membros com app aberto (realtime) e fica em Últimos alertas. Página /vendas diz isso direto. Script de vídeo: `script-video-flow.md`. Código antigo de push/Telegram no servidor fica dormente, não é vendido nem aparece na interface.
+> **Notificações v17 (29/12/2026):** Web Push com inscrição explícita por aparelho e fila automática do Supabase. A tela verifica se o servidor foi configurado antes de permitir ativação. Sem Telegram; alertas em tempo real e histórico continuam funcionando.
 Calendário da família + lista de compras em tempo real + documentos, localização voluntária, gastos, tarefas e refeições (aba Mais). Trial 15 dias, R$ 14,90/mês (checkout Cakto a criar).
 
 ## Cadastro, convite e senha
@@ -39,7 +39,7 @@ Validação: sintaxe JS conferida (`node --check` ok); não rodou visual/Supabas
 - **SQL**: rodar `supabase/venda-28dez.sql` no SQL Editor (reexecutável). Já está anexado ao fim do `schema.sql` para instalação nova.
 - **Webhook Cakto**: Edge Function `supabase/functions/cakto-webhook` (Verify JWT desligado em `supabase/config.toml`), segredo `CAKTO_WEBHOOK_SECRET` nos Secrets da função = mesmo valor no webhook da Cakto. Idempotente (`cakto_events`), casa e-mail do comprador com `owner_email`, aprovado/renovado ativa +32 dias, cancelado/reembolso/chargeback bloqueia edição. `subscription_created` sozinho não libera.
 - **Checkout**: colar link Cakto em `config.js` (`checkoutUrl`) — botão Assinar do app e da página de venda usam o mesmo arquivo. Sem link, botão avisa "abrindo em breve" e manda para o trial.
-- **Páginas**: `/vendas` (honesta: documento por link, localização pontual, alerta com navegador aberto; preço R$ 14,90/mês + taxa exibida no checkout), `/termos`, `/privacidade` (LGPD).
+- **Páginas**: `/vendas` (honesta: documento por link, localização pontual, alerta em tempo real e push condicionado à ativação; preço R$ 14,90/mês + taxa exibida no checkout), `/termos`, `/privacidade` (LGPD).
 - **PWA**: `manifest.webmanifest` + `sw.js` + ícones 192/512; botão "Instalar app" aparece quando o navegador oferece. SW cacheia só a casca, nunca dados da família.
 - **Conta owner ilimitada (opcional, manual)**: no SQL Editor, `update public.families set plan='owner', plan_status='owner' where owner_email='SEU_EMAIL_DO_APP';`
 
@@ -50,21 +50,19 @@ Validação: sintaxe JS conferida (`node --check` ok); não rodou visual/Supabas
 4. Cakto > Webhooks: URL da função, mesmo segredo, eventos compra aprovada/renovação/cancelamento/reembolso/chargeback.
 5. Compra real de teste com e-mail do dono da família: conferir ativação no app, depois cancelar e conferir somente leitura.
 
-## Push com app fechado (28/12)
-- **Web Push/VAPID igual à MárcIA**: mensagem, alerta rápido e "comprei/não achei" disparam push para os **outros membros** mesmo com o app fechado. Quem enviou não recebe o próprio push. Cada mensagem dispara uma vez (`push_sent_at`); aparelho expirado (404/410) é removido sozinho.
-- **Orientação na tela**: card "📲 Adicione à tela inicial" na aba Família (Android Chrome ⋮ > Instalar app; iPhone/iPad Safari Compartilhar > Adicionar à Tela de Início; depois ativar alertas e testar) + card equivalente na `/vendas` e FAQ. Botão de instalação (beforeinstallprompt) fica nesse card.
-- **Cliente**: aba Família → **Ativar alertas neste aparelho** (pede permissão, inscreve no PushManager e salva em `push_subscriptions`, RLS só do dono) + **Testar alerta com app fechado**. Aparelho já autorizado é recadastrado sozinho ao entrar. No iPhone precisa instalar o PWA na tela inicial antes.
-- **Servidor**: Edge Function `supabase/functions/send-push` (Verify JWT **desligado** — a função autentica sozinha): modos `config` (público, entrega a chave pública VAPID ao app), `test` (push para si, exige login) e `{message_id}` (só o autor dispara, para os outros membros). Toda resposta traz `version: familia-pro-push-v3`.
-- **SQL**: rodar `supabase/push-28dez.sql` (também anexado ao `schema.sql`).
+## Ativar Web Push v17 (29/12)
 
-### Ativação push (um passo por vez, sem chave no chat)
-1. Rodar `supabase/push-28dez.sql` no SQL Editor do Supabase Família Pro.
-2. Supabase > Edge Functions: deploy `send-push` colando o código **exato** de `supabase/functions/send-push/index.ts` (apagar todo o código anterior antes), Verify JWT **desligado**. Conferir o deploy abrindo `https://zcrzliodqslloqfvfitw.supabase.co/functions/v1/send-push?action=config` no navegador: tem que responder JSON com `"version":"familia-pro-push-v3"` e `"configured":true`. Se responder outra coisa, o código no ar não é o do repo.
-3. Abrir https://familia-pro-eight.vercel.app/gerar-vapid → **Gerar chaves** (roda no navegador, nada é enviado; gerar uma vez só).
-4. Supabase > Edge Functions > **Secrets**: colar `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` e `VAPID_SUBJECT` da página geradora. Chave privada nunca no chat/GitHub/print.
-5. No app (cada aparelho/membro): aba Família → **Ativar alertas** → **Testar alerta** → fechar o app e conferir a notificação. Depois mandar mensagem de outra conta e conferir.
+1. No projeto Supabase **familia-pro** (ref `zcrzliodqslloqfvfitw`), publique a Edge Function existente **send-push**, substituindo `index.ts` pelo arquivo em `supabase/functions/send-push/index.ts`. O arquivo é autossuficiente. Deixe **Verify JWT OFF**: a função valida o JWT nas ações de usuário e um token aleatório por mensagem na fila.
+2. Em Edge Functions > Secrets, preserve as chaves VAPID existentes (`VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT`). Apenas se ausentes, gere um par em `/gerar-vapid` e salve nos Secrets. Nunca envie a chave privada em chat ou GitHub. Se o par mudar, os aparelhos precisam reativar.
+3. Rode **somente** `supabase/push-automatico.sql` no SQL Editor do projeto correto. Instala extensões pg_net/pg_cron, a fila e o gatilho de novos alertas, sem apagar mensagens, listas ou usuários. Reexecutável. Não reenvia mensagens antigas. As inscrições legadas ficam inativas até opt-in v17. A fila tenta até três vezes falhas transitórias totais, durante 30 minutos.
+4. Abra `https://zcrzliodqslloqfvfitw.supabase.co/functions/v1/send-push?action=config`; deve retornar `version: familia-pro-push-v17`, `configured: true` e `queueReady: true`. A chave pública pode aparecer; a privada nunca.
+5. No app: Família > Notificações do aparelho > Ativar notificações > Permitir > Enviar teste. Faça isso em cada aparelho. No iPhone/iPad com iOS 16.4+, instale pelo Safari na tela inicial e abra pelo ícone.
+6. Teste de ponta a ponta: dois membros distintos da mesma família; feche o app de um, marque um item ou envie uma mensagem no outro. Confira a notificação no aparelho fechado. O teste isolado só confirma a aceitação pelo serviço de push; o teste com os dois aparelhos confirma a entrega real. Não há garantia se o sistema bloquear notificações, estiver offline ou o navegador tiver sido forçado a parar.
+7. A opção de mostrar detalhes na notificação é desligada por padrão. Para mudar, altere a caixa e toque em Salvar preferências. O botão Desativar cancela a inscrição neste aparelho. A entrega é para membros atuais, não para quem enviou.
 
-## Alertas no Telegram (28/12) — canal principal
+Validação local: `node --test tests/push.test.mjs` e verificação de sintaxe. O ambiente Supabase real deve ser conferido após implantação.
+
+## Integração Telegram antiga (28/12) — desativada, não necessária para Web Push
 - **Como funciona**: marcou ✅ comprou / ❌ não achei / 🛒 falta ou mandou mensagem/alerta no app → o bot avisa os **outros membros na hora** pela notificação normal do Telegram, mesmo com o Família Pro fechado. Quem fez não recebe o próprio aviso. Se ninguém receber no Telegram, o app tenta o push do aparelho (reserva) e avisa na tela se nenhum canal entregou.
 - **Pareamento por código**: aba Família → **Conectar Telegram** gera código de 8 caracteres (15 min, uso único, só o hash no banco) e abre `t.me/<bot>?start=CODIGO`; tocar **Iniciar** vincula o chat privado à conta. App confere sozinho a cada 3s. Bot: `/status`, `/desconectar`. Grupo não pareia.
 - **SQL**: rodar `supabase/telegram-28dez.sql` (tabelas `telegram_links`/`telegram_pair_codes` sem acesso direto do cliente, RPCs `create_telegram_pair_code`/`telegram_link_status`/`disconnect_telegram`, `family_messages.telegram_sent_at`, kind `falta`).
@@ -77,3 +75,4 @@ Validação: sintaxe JS conferida (`node --check` ok); não rodou visual/Supabas
 4. Supabase > Edge Functions > **Secrets**: `TELEGRAM_BOT_TOKEN` (do BotFather), `TELEGRAM_BOT_USERNAME` (@ sem @), `TELEGRAM_WEBHOOK_SECRET` (segredo inventado, letras/números).
 5. Registrar webhook: `POST https://api.telegram.org/bot<TOKEN>/setWebhook` com `{"url":"https://zcrzliodqslloqfvfitw.supabase.co/functions/v1/telegram-bot","secret_token":"<TELEGRAM_WEBHOOK_SECRET>","allowed_updates":["message"]}` — conferir `getWebhookInfo` sem erro. Conferir deploy abrindo `https://zcrzliodqslloqfvfitw.supabase.co/functions/v1/telegram-bot?action=config`: `version: familia-pro-telegram-v1`, `configured: true`.
 6. No app (cada membro): aba Família → **Conectar Telegram** → **Iniciar** no bot → **Testar alerta no Telegram**. Depois outro membro marca ❌ não achei com o app fechado e conferir a notificação.
+
