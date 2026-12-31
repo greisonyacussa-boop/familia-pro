@@ -233,6 +233,10 @@ section.tab{display:none}section.tab.on{display:block;animation:fade .22s ease}
       <div class="stack">
         <input id="evTitle" placeholder="Evento (ex.: Levar Tom para a escola)">
         <input id="evDate" type="datetime-local">
+        <label class="sub" for="evResponsible" style="margin:0">🎯 Quem é o responsável pela missão?</label>
+        <select id="evResponsible"></select>
+        <label class="sub" for="evVisibility" style="margin:0">👀 Quem vê este evento?</label>
+        <select id="evVisibility"><option value="familia">👨‍👩‍👧 Família toda</option><option value="privado">🔒 Só eu (rotina pessoal)</option></select>
         <button class="wide" onclick="addEvent()">Adicionar ao calendário</button>
       </div></div>
   </section>
@@ -473,8 +477,10 @@ const memberColor = uid => {
   const i = ids.indexOf(uid);
   return i >= 0 ? PALETTE[i % PALETTE.length] : colorOf(uid);
 };
-const eventColor = e => e.created_by ? memberColor(e.created_by) : colorOf(e.title);
-const calEvents = () => calFilter === "todos" ? eventsCache : eventsCache.filter(e => e.created_by === calFilter);
+const responsibleOf = e => e.responsible_id || e.created_by;
+const eventColor = e => responsibleOf(e) ? memberColor(responsibleOf(e)) : colorOf(e.title);
+const canSeeEvent = e => !e.is_private || e.created_by === me?.id;
+const calEvents = () => eventsCache.filter(canSeeEvent).filter(e => calFilter === "todos" || responsibleOf(e) === calFilter);
 function setCalFilter(uid){ calFilter = uid; renderCalendar(); }
 function renderCalLegend(){
   const el = $("calLegend"); if (!el) return;
@@ -485,6 +491,15 @@ function renderCalLegend(){
       const nome = m.display_name || (m.user_id===me?.id ? myDisplayName() : "Família");
       return `<button class="fchip ${calFilter===m.user_id?"on":""}" onclick="setCalFilter('${m.user_id}')" aria-pressed="${calFilter===m.user_id}"><i style="background:${memberColor(m.user_id)}"></i>${esc(nome)}</button>`;
     }).join("");
+  const sel = $("evResponsible");
+  if (sel){
+    const atual = sel.value;
+    sel.innerHTML = list.map(m => {
+      const nome = m.display_name || (m.user_id===me?.id ? myDisplayName() : "Família");
+      return `<option value="${m.user_id}">${esc(nome)}${m.user_id===me?.id?" (eu)":""}</option>`;
+    }).join("");
+    sel.value = list.some(m=>m.user_id===atual) ? atual : (me?.id || list[0]?.user_id || "");
+  }
 }
 const STATUS = {
   falta:     {label:"🛒 Falta",      verbo:"ainda falta"},
@@ -1061,7 +1076,7 @@ async function load(){
     sb.from("family_members").select("*").eq("family_id", family.id),
     sb.from("family_messages").select("*").eq("family_id", family.id).order("created_at",{ascending:false}).limit(50)
   ]);
-  itemsCache = (it.data || []).filter(canSeeItem); eventsCache = ev.data || [];
+  itemsCache = (it.data || []).filter(canSeeItem); eventsCache = (ev.data || []).filter(canSeeEvent);
   membersCache = mb.data || [];
   // Mensagem de item que não posso ver não aparece (defesa extra além da RLS).
   const visibleIds = new Set(itemsCache.map(i => i.id));
@@ -1092,10 +1107,12 @@ function renderMembers(el){
   }).join("");
 }
 function evCard(e){
-  const d = new Date(e.starts_at), cor = eventColor(e), quem = memberName(e.created_by);
+  const d = new Date(e.starts_at), cor = eventColor(e);
+  const respId = responsibleOf(e), resp = memberName(respId) || (respId===me?.id ? myDisplayName() : null);
+  const criador = e.created_by && e.created_by !== respId ? memberName(e.created_by) : null;
   return `<div class="ev" style="background:linear-gradient(135deg,${cor},${cor}cc)">
     <div class="hora">${d.toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit"})}</div>
-    <div><b>${esc(e.title)}</b><small>${d.toLocaleDateString("pt-BR",{weekday:"short",day:"2-digit",month:"short"})}${quem?" • "+esc(quem):""}${e.notes?" • "+esc(e.notes):""}</small></div></div>`;
+    <div><b>${esc(e.title)}</b><small>${d.toLocaleDateString("pt-BR",{weekday:"short",day:"2-digit",month:"short"})}${e.notes?" • "+esc(e.notes):""}</small>${e.is_private?`<small>🔒 Só você vê</small>`:(resp?`<small>🎯 Responsável: <b>${esc(resp)}</b></small>`:"")}${criador?`<small>Criado por ${esc(criador)}</small>`:""}</div></div>`;
 }
 function renderCalendar(){
   renderCalLegend();
@@ -1180,7 +1197,7 @@ function renderAll(){
          ${outros.map(m => `<button class="fchip ${shareSel.has(m.user_id)?"on":""}" onclick="toggleShareMember('${m.user_id}')">${shareSel.has(m.user_id)?"✓ ":""}${esc(m.display_name || "Membro")}</button>`).join("")}
        </div>`;
   const hoje = new Date();
-  const evH = eventsCache.filter(e=>sameDay(new Date(e.starts_at), hoje));
+  const evH = eventsCache.filter(canSeeEvent).filter(e=>sameDay(new Date(e.starts_at), hoje));
   $("evHoje").innerHTML = evH.map(evCard).join("") || `<div class="empty">Nenhum evento hoje 🎉</div>`;
   const msgHtml = m => `<div class="msg ${esc(m.kind)}"><div>${esc(m.body)}</div>
     <div class="meta">${esc(m.author_name || "Família")} • ${new Date(m.created_at).toLocaleString("pt-BR",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"})}</div></div>`;
@@ -1318,8 +1335,23 @@ async function quickAlert(texto){ await postMessage(texto, "alerta"); msgsShowAl
 async function addEvent(){
   if (!family) return alert("Crie ou entre numa família primeiro (aba Família).");
   if (!$("evTitle").value.trim() || !$("evDate").value) return alert("Preencha evento e data/hora.");
-  const {error} = await sb.from("events").insert({family_id:family.id, title:$("evTitle").value.trim(), starts_at:new Date($("evDate").value).toISOString(), created_by:me.id});
+  const privado = $("evVisibility")?.value === "privado";
+  const respId = privado ? me.id : ($("evResponsible")?.value || me.id);
+  const base = {family_id:family.id, title:$("evTitle").value.trim(), starts_at:new Date($("evDate").value).toISOString(), created_by:me.id};
+  let payload = {...base, responsible_id:respId, is_private:privado};
+  let {error} = await sb.from("events").insert(payload);
+  // Coluna nova ainda não criada: tira só o campo que falta e tenta de novo.
+  for (let i=0; error && i<2; i++){
+    const msg = error.message + " " + (error.code||"");
+    if (/is_private/i.test(msg) && "is_private" in payload) delete payload.is_private;
+    else if (/responsible_id/i.test(msg) && "responsible_id" in payload) delete payload.responsible_id;
+    else if (/PGRST204|42703/i.test(msg)) { delete payload.is_private; delete payload.responsible_id; }
+    else break;
+    ({error} = await sb.from("events").insert(payload));
+  }
   if (error) return alert(error.message);
+  if (privado && !("is_private" in payload)) alert("Evento salvo, mas o Só eu só vale depois de rodar o SQL responsavel-evento-31dez no Supabase. Até lá a família pode ver.");
+  else if (!privado && respId !== me.id && !("responsible_id" in payload)) alert("Evento salvo, mas o responsável só grava depois de rodar o SQL responsavel-evento-31dez no Supabase. Por enquanto vale quem criou.");
   selectedDay = new Date($("evDate").value); calCursor = new Date(selectedDay.getFullYear(), selectedDay.getMonth(), 1);
   $("evTitle").value = ""; $("evDate").value = ""; load();
 }
