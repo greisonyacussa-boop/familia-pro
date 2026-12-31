@@ -208,14 +208,15 @@ section.tab{display:none}section.tab.on{display:block;animation:fade .22s ease}
       <button class="wide" style="margin-top:12px;min-height:56px;font-size:16px" onclick="goTab('lista')">🛒 Abrir lista de hoje</button></div>
     <div class="card"><h3>📅 Eventos de hoje</h3><div id="evHoje"></div>
       <button class="wide sec" style="margin-top:10px" onclick="goTab('cal')">Ver calendário</button></div>
+    <div class="card"><h3>✅ Tarefas de hoje</h3><p class="sub">Quem é o responsável por cada missão de hoje.</p><div id="taskHoje"></div>
+      <button class="wide sec" style="margin-top:10px;min-height:52px" onclick="goMais('tarefas')">✅ Ver todas as tarefas</button></div>
     <div class="card" id="alertasCard"><h3>🔔 Alertas de hoje</h3><div id="msgHoje"></div>
       <button class="wide sec" style="margin-top:10px;min-height:52px" onclick="goTab('lista')">💬 Ver mensagens de hoje</button></div>
-    <div class="card"><h3>✨ Mais da família</h3><p class="sub" id="maisResumo">Documentos, localização, gastos, tarefas e refeições.</p>
+    <div class="card"><h3>✨ Mais da família</h3><p class="sub" id="maisResumo">Tarefas, documentos, localização e refeições.</p>
       <div class="moregrid">
+        <button class="sec" onclick="goMais('tarefas')">✅ Tarefas</button>
         <button class="sec" onclick="goMais('docs')">📁 Documentos</button>
         <button class="sec" onclick="goMais('local')">📍 Localização</button>
-        <button class="sec" onclick="goMais('gastos')">💰 Gastos</button>
-        <button class="sec" onclick="goMais('tarefas')">✅ Tarefas</button>
         <button class="sec" onclick="goMais('refeicoes')">🍽️ Refeições</button>
         <button class="sec" onclick="goTab('familia')">👨‍👩‍👧 Família</button>
       </div></div>
@@ -287,14 +288,13 @@ section.tab{display:none}section.tab.on{display:block;animation:fade .22s ease}
 
   <section class="tab" id="tab-mais">
     <div class="chips" id="maisChips">
-      <button class="chip on" data-panel="docs" onclick="goMais('docs')">📁 Documentos</button>
+      <button class="chip on" data-panel="tarefas" onclick="goMais('tarefas')">✅ Tarefas</button>
+      <button class="chip" data-panel="docs" onclick="goMais('docs')">📁 Documentos</button>
       <button class="chip" data-panel="local" onclick="goMais('local')">📍 Localização</button>
-      <button class="chip" data-panel="gastos" onclick="goMais('gastos')">💰 Gastos</button>
-      <button class="chip" data-panel="tarefas" onclick="goMais('tarefas')">✅ Tarefas</button>
       <button class="chip" data-panel="refeicoes" onclick="goMais('refeicoes')">🍽️ Refeições</button>
     </div>
 
-    <div class="panel on" id="panel-docs">
+    <div class="panel" id="panel-docs">
       <div class="card"><h3>📁 Documentos importantes à mão</h3>
         <p class="sub">Guarde o link do documento (Drive, foto, PDF) na pasta certa: escolar, médico, viagem e casa.</p>
         <div class="folders" id="folders"></div>
@@ -319,38 +319,20 @@ section.tab{display:none}section.tab.on{display:block;animation:fade .22s ease}
         <div id="locList" style="margin-top:10px"></div></div>
     </div>
 
-    <div class="panel" id="panel-gastos">
-      <div class="card"><h3>💰 Controle os gastos da família</h3>
-        <div class="balance"><small>Saldo do mês</small><b id="saldoMes">R$ 0,00</b><small id="saldoDetalhe"></small></div>
-        <p class="sub" id="orcInfo" style="margin-top:12px"></p>
-        <div class="bar"><i id="orcBar" style="width:0%"></i></div>
-        <div class="row"><input id="budget" type="number" step="0.01" min="0" placeholder="Orçamento do mês (R$)"><button class="sec shrink" onclick="saveBudget()">Salvar</button></div>
-      </div>
-      <div class="card"><h3>➕ Lançar gasto ou receita</h3><div class="stack">
-        <div class="row">
-          <select id="expKind"><option value="despesa">💸 Despesa</option><option value="receita">💵 Receita</option></select>
-          <input id="expAmount" type="number" step="0.01" min="0" placeholder="Valor (R$)">
-        </div>
-        <input id="expTitle" placeholder="Descrição (ex.: Aluguel, Mercado, Salário)">
-        <div class="row">
-          <select id="expCat"><option>Moradia</option><option>Mercado</option><option>Transporte</option><option>Saúde</option><option>Escola</option><option>Lazer</option><option>Roupas</option><option>Salário</option><option>Outros</option></select>
-          <input id="expDate" type="date">
-        </div>
-        <button class="wide" onclick="addExpense()">Lançar</button>
-      </div><div id="expList" style="margin-top:10px"></div></div>
-    </div>
-
-    <div class="panel" id="panel-tarefas">
-      <div class="card"><h3>✅ Do caos às listas</h3>
-        <p class="sub">Atribua tarefas por categoria e acompanhe o progresso da família.</p>
+    <div class="panel on" id="panel-tarefas">
+      <div class="card"><h3>✅ Tarefas da família</h3>
+        <p class="sub">Missão com responsável e data: levar na escola, levar a mãe no médico, fazer a tarefa. Todo mundo vê quem ficou responsável.</p>
         <div class="resumo" id="taskResumo"></div>
         <div class="stack">
-          <input id="taskTitle" placeholder="Tarefa (ex.: Levar o lixo, pagar a luz)">
+          <input id="taskTitle" placeholder="Tarefa (ex.: Levar a mãe no médico)">
           <div class="row">
             <select id="taskCat"><option>Casa</option><option>Escola</option><option>Mercado</option><option>Trabalho</option><option>Saúde</option><option>Outros</option></select>
-            <input id="taskWho" placeholder="Responsável">
+            <input id="taskDue" type="date" aria-label="Data da tarefa">
           </div>
-          <input id="taskDue" type="date">
+          <label class="sub" for="taskResponsible" style="margin:0">🎯 Quem é o responsável pela missão?</label>
+          <select id="taskResponsible"></select>
+          <label class="sub" for="taskVisibility" style="margin:0">👀 Quem vê esta tarefa?</label>
+          <select id="taskVisibility"><option value="familia">👨‍👩‍👧 Família toda</option><option value="privado">🔒 Só eu (rotina pessoal)</option></select>
           <button class="wide" onclick="addTask()">Adicionar tarefa</button>
         </div>
         <div id="taskList" style="margin-top:8px"></div></div>
@@ -433,7 +415,7 @@ const SUPABASE_ANON = window.SUPABASE_ANON || "sb_publishable_80I0IyIDYupon8cWX7
 const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON, {auth:{flowType:"implicit",detectSessionInUrl:true,persistSession:true,autoRefreshToken:true}});
 let family = null, me = null, channel = null, channel2 = null;
 let itemsCache = [], eventsCache = [], membersCache = [], msgsCache = [];
-let docsCache = [], locCache = [], expCache = [], tasksCache = [], mealsCache = [];
+let docsCache = [], locCache = [], tasksCache = [], mealsCache = [];
 let templatesCache = [], templatesReady = null, templatesError = "";
 let docFolderSel = "Todas";
 let listaDayOffset = 0, listaShowAll = false, listaStatusFilter = "todos";
@@ -480,6 +462,25 @@ const memberColor = uid => {
 const responsibleOf = e => e.responsible_id || e.created_by;
 const eventColor = e => responsibleOf(e) ? memberColor(responsibleOf(e)) : colorOf(e.title);
 const canSeeEvent = e => !e.is_private || e.created_by === me?.id;
+const taskResponsibleOf = t => t.responsible_id || t.created_by;
+const canSeeTask = t => !t.is_private || t.created_by === me?.id;
+const taskDueLabel = t => {
+  if (!t.due_date) return "sem data";
+  const hoje = new Date(); hoje.setHours(0,0,0,0);
+  const d = new Date(String(t.due_date).slice(0,10) + "T12:00");
+  const diff = Math.round((new Date(d.getFullYear(),d.getMonth(),d.getDate()) - hoje) / 86400000);
+  const data = d.toLocaleDateString("pt-BR",{day:"2-digit",month:"short"});
+  return diff === 0 ? "📅 hoje" : diff === 1 ? "📅 amanhã" : diff < 0 && !t.done ? `⚠️ atrasada (${data})` : "📅 " + data;
+};
+function taskCard(t){
+  const respId = taskResponsibleOf(t);
+  const resp = memberName(respId) || t.assignee_name || (respId===me?.id ? myDisplayName() : null);
+  const cor = respId ? memberColor(respId) : colorOf(resp || t.title);
+  return `<div class="mini ${t.done?"taskdone":""}"><button class="small ${t.done?"":"sec"}" onclick="toggleTask('${t.id}',${!t.done})" aria-label="${t.done?"Reabrir tarefa":"Marcar tarefa como feita"}">${t.done?"✅":"⬜"}</button>
+    <div class="avatar" style="width:40px;height:40px;font-size:16px;flex:0 0 40px;background:${cor}">${esc((resp||"?").trim()[0]?.toUpperCase()||"?")}</div>
+    <div class="grow"><b>${esc(t.title)}</b><small>${t.is_private?"🔒 Só você vê":(resp?"🎯 Responsável: <b>"+esc(resp)+"</b>":"")} • ${taskDueLabel(t)}${t.category?" • "+esc(t.category):""}</small></div>
+    <button class="del" onclick="delRow('family_tasks','${t.id}')">✕</button></div>`;
+}
 const calEvents = () => eventsCache.filter(canSeeEvent).filter(e => calFilter === "todos" || responsibleOf(e) === calFilter);
 function setCalFilter(uid){ calFilter = uid; renderCalendar(); }
 function renderCalLegend(){
@@ -491,7 +492,8 @@ function renderCalLegend(){
       const nome = m.display_name || (m.user_id===me?.id ? myDisplayName() : "Família");
       return `<button class="fchip ${calFilter===m.user_id?"on":""}" onclick="setCalFilter('${m.user_id}')" aria-pressed="${calFilter===m.user_id}"><i style="background:${memberColor(m.user_id)}"></i>${esc(nome)}</button>`;
     }).join("");
-  const sel = $("evResponsible");
+  for (const selId of ["evResponsible","taskResponsible"]){
+  const sel = $(selId);
   if (sel){
     const atual = sel.value;
     sel.innerHTML = list.map(m => {
@@ -499,6 +501,7 @@ function renderCalLegend(){
       return `<option value="${m.user_id}">${esc(nome)}${m.user_id===me?.id?" (eu)":""}</option>`;
     }).join("");
     sel.value = list.some(m=>m.user_id===atual) ? atual : (me?.id || list[0]?.user_id || "");
+  }
   }
 }
 const STATUS = {
@@ -1064,7 +1067,7 @@ function show(){
     .subscribe();
   if (channel2) sb.removeChannel(channel2);
   channel2 = sb.channel("familia-mais-" + family.id);
-  ["family_documents","family_locations","family_expenses","family_tasks","family_meals"].forEach(t =>
+  ["family_documents","family_locations","family_tasks","family_meals"].forEach(t =>
     channel2.on("postgres_changes", {event:"*", schema:"public", table:t, filter:`family_id=eq.${family.id}`}, load));
   channel2.subscribe();
 }
@@ -1088,12 +1091,11 @@ async function load(){
   const extra = await Promise.all([
     sb.from("family_documents").select("*").eq("family_id", family.id).order("created_at",{ascending:false}),
     sb.from("family_locations").select("*").eq("family_id", family.id).eq("sharing", true).order("updated_at",{ascending:false}),
-    sb.from("family_expenses").select("*").eq("family_id", family.id).order("occurred_on",{ascending:false}),
     sb.from("family_tasks").select("*").eq("family_id", family.id).order("created_at"),
     sb.from("family_meals").select("*").eq("family_id", family.id).order("meal_date")
   ]);
-  docsCache = extra[0].data || []; locCache = extra[1].data || []; expCache = extra[2].data || [];
-  tasksCache = extra[3].data || []; mealsCache = extra[4].data || [];
+  docsCache = extra[0].data || []; locCache = extra[1].data || [];
+  tasksCache = (extra[2].data || []).filter(canSeeTask); mealsCache = extra[3].data || [];
   const tpl = await sb.from("shopping_templates").select("*").eq("family_id", family.id).eq("created_by", me.id).order("created_at",{ascending:false});
   templatesReady = !tpl.error; templatesCache = tpl.data || []; templatesError = tpl.error ? (tpl.error.message||tpl.error.code||"erro") : "";
   renderAll();
@@ -1356,12 +1358,13 @@ async function addEvent(){
   $("evTitle").value = ""; $("evDate").value = ""; load();
 }
 
-const money = v => Number(v||0).toLocaleString("pt-BR",{style:"currency",currency:"BRL"});
 const needFamily = () => { if (!family) { alert("Crie ou entre numa família primeiro (aba Família)."); return true; } return false; };
 const sqlHint = e => alert(e.message + "\n\nSe for a primeira vez, rode o SQL novo no Supabase (SQL Editor > Run).");
 const FOLDERS = [["Todas","📂"],["Família","❤️"],["Privado","🔒"],["Casa","🏠"],["Esportes","🏀"],["Férias","🌴"],["Finanças","💰"],["Trabalho","💼"]];
 function pickFolder(f){ docFolderSel = f; renderExtras(); }
 function renderExtras(){
+  const now = new Date();
+  const hojeLocal = `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,"0")}-${String(now.getDate()).padStart(2,"0")}`;
   // Documentos
   $("folders").innerHTML = FOLDERS.map(([nome,ic]) => {
     const n = nome==="Todas" ? docsCache.length : docsCache.filter(d=>d.folder===nome).length;
@@ -1378,34 +1381,21 @@ function renderExtras(){
     <div class="grow"><b>${esc(l.display_name||"Família")}</b><small>${esc(l.label||"Compartilhou a localização")} • ${new Date(l.updated_at).toLocaleString("pt-BR",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"})}</small><br>
     <a href="https://www.google.com/maps?q=${l.lat},${l.lng}" target="_blank" rel="noopener">Abrir no mapa 📍</a></div></div>`).join("")
     || `<div class="empty">Ninguém compartilhando agora. Toque no botão quando chegar bem 🙏</div>`;
-  // Gastos (mês atual)
-  const now = new Date(), ym = now.toISOString().slice(0,7);
-  const doMes = expCache.filter(e => String(e.occurred_on).slice(0,7) === ym);
-  const receitas = doMes.filter(e=>e.kind==="receita").reduce((a,e)=>a+Number(e.amount),0);
-  const despesas = doMes.filter(e=>e.kind==="despesa").reduce((a,e)=>a+Number(e.amount),0);
-  $("saldoMes").textContent = money(receitas - despesas);
-  $("saldoDetalhe").textContent = `Receitas ${money(receitas)} • Despesas ${money(despesas)}`;
-  const orc = Number(family?.monthly_budget || 0);
-  $("orcInfo").textContent = orc > 0
-    ? `Orçamento: ${money(Math.max(orc-despesas,0))} restantes de ${money(orc)} (${Math.min(100,Math.round(despesas/orc*100))}% usado)`
-    : "Defina um orçamento mensal para acompanhar o limite.";
-  $("orcBar").style.width = orc > 0 ? Math.min(100, despesas/orc*100) + "%" : "0%";
-  if (orc > 0 && !$("budget").value) $("budget").value = orc;
-  $("expList").innerHTML = expCache.slice(0,30).map(e => `<div class="mini"><div style="font-size:22px">${e.kind==="receita"?"💵":"💸"}</div>
-    <div class="grow"><b>${esc(e.title)}</b><small>${esc(e.category||"Outros")} • ${new Date(e.occurred_on+"T12:00").toLocaleDateString("pt-BR")}${e.author_name?" • "+esc(e.author_name):""}</small></div>
-    <b style="color:${e.kind==="receita"?"#16a34a":"#b91c1c"}">${e.kind==="receita"?"+":"−"} ${money(e.amount)}</b>
-    <button class="del" onclick="delRow('family_expenses','${e.id}')">✕</button></div>`).join("")
-    || `<div class="empty">Nenhum lançamento ainda.</div>`;
-  // Tarefas
+  // Tarefas: pendentes primeiro, por data; feitas no fim
   const pend = tasksCache.filter(t=>!t.done).length, feitas = tasksCache.length - pend;
   $("taskResumo").innerHTML = `<span>⏳ Pendentes: ${pend}</span><span>✅ Feitas: ${feitas}</span>`;
-  const tcats = [...new Set(tasksCache.map(t=>t.category||"Outros"))];
-  $("taskList").innerHTML = tasksCache.length ? tcats.map(c =>
-    `<div class="cathead">${esc(c)}</div>` + tasksCache.filter(t=>(t.category||"Outros")===c).map(t =>
-      `<div class="mini ${t.done?"taskdone":""}"><button class="small ${t.done?"":"sec"}" onclick="toggleTask('${t.id}',${!t.done})">${t.done?"✅":"⬜"}</button>
-       <div class="grow"><b>${esc(t.title)}</b><small>${t.assignee_name?"👤 "+esc(t.assignee_name):""}${t.due_date?" • 📅 "+new Date(t.due_date+"T12:00").toLocaleDateString("pt-BR"):""}</small></div>
-       <button class="del" onclick="delRow('family_tasks','${t.id}')">✕</button></div>`).join("")).join("")
-    : `<div class="empty">Nenhuma tarefa ainda.</div>`;
+  const ordenadas = tasksCache.slice().sort((a,b) =>
+    (a.done - b.done) || String(a.due_date||"9999").localeCompare(String(b.due_date||"9999")) ||
+    new Date(a.created_at||0) - new Date(b.created_at||0));
+  $("taskList").innerHTML = ordenadas.length ? ordenadas.map(taskCard).join("")
+    : `<div class="empty">Nenhuma tarefa ainda. Adicione a primeira acima ☝️</div>`;
+  if (!$("taskDue").value) $("taskDue").value = hojeLocal;
+  // Tarefas de hoje (e atrasadas pendentes) na tela Hoje
+  const hojeIso = hojeLocal;
+  const deHoje = ordenadas.filter(t => t.due_date && String(t.due_date).slice(0,10) <= hojeIso && (!t.done || String(t.due_date).slice(0,10) === hojeIso));
+  const elHoje = $("taskHoje");
+  if (elHoje) elHoje.innerHTML = deHoje.length ? deHoje.map(taskCard).join("")
+    : `<div class="empty">Nenhuma tarefa para hoje 🎉</div>`;
   // Refeições da semana (segunda a domingo)
   const seg = new Date(now); seg.setDate(now.getDate() - ((now.getDay()+6)%7)); seg.setHours(0,0,0,0);
   let weekHtml = "";
@@ -1422,9 +1412,8 @@ function renderExtras(){
   }
   $("mealWeek").innerHTML = weekHtml;
   if (!$("mealDate").value) $("mealDate").value = now.toISOString().slice(0,10);
-  if (!$("expDate").value) $("expDate").value = now.toISOString().slice(0,10);
   // Resumo na Hoje
-  $("maisResumo").textContent = `💰 Saldo do mês ${money(receitas-despesas)} • ✅ ${pend} tarefa(s) pendente(s) • 📁 ${docsCache.length} documento(s) • 📍 ${locCache.length} compartilhando`;
+  $("maisResumo").textContent = `✅ ${pend} tarefa(s) pendente(s) • 📁 ${docsCache.length} documento(s) • 📍 ${locCache.length} compartilhando`;
 }
 async function delRow(table, id){
   if (!confirm("Excluir este item?")) return;
@@ -1461,33 +1450,30 @@ async function stopLocation(){
   showAlert("Você parou de compartilhar a localização.");
   load();
 }
-async function saveBudget(){
-  if (needFamily()) return;
-  const v = Number($("budget").value);
-  if (!(v >= 0)) return alert("Informe o orçamento.");
-  const {error} = await sb.from("families").update({monthly_budget:v}).eq("id", family.id);
-  if (error) return sqlHint(error);
-  family.monthly_budget = v; renderExtras();
-}
-async function addExpense(){
-  if (needFamily()) return;
-  const amount = Number($("expAmount").value);
-  if (!$("expTitle").value.trim() || !(amount > 0)) return alert("Preencha descrição e valor.");
-  const {error} = await sb.from("family_expenses").insert({family_id:family.id, kind:$("expKind").value,
-    title:$("expTitle").value.trim(), category:$("expCat").value, amount,
-    occurred_on:$("expDate").value || new Date().toISOString().slice(0,10),
-    created_by:me.id, author_name:myDisplayName()});
-  if (error) return sqlHint(error);
-  $("expTitle").value=""; $("expAmount").value=""; load();
-}
 async function addTask(){
   if (needFamily()) return;
   if (!$("taskTitle").value.trim()) return;
-  const {error} = await sb.from("family_tasks").insert({family_id:family.id, title:$("taskTitle").value.trim(),
-    category:$("taskCat").value, assignee_name:$("taskWho").value.trim() || null,
-    due_date:$("taskDue").value || null, created_by:me.id});
+  const privado = $("taskVisibility")?.value === "privado";
+  const respId = privado ? me.id : ($("taskResponsible")?.value || me.id);
+  const respNome = memberName(respId) || (respId===me.id ? myDisplayName() : null);
+  let payload = {family_id:family.id, title:$("taskTitle").value.trim(),
+    category:$("taskCat").value, assignee_name:respNome,
+    due_date:$("taskDue").value || null, created_by:me.id,
+    responsible_id:respId, is_private:privado};
+  let {error} = await sb.from("family_tasks").insert(payload);
+  // Coluna nova ainda não criada: tira só o campo que falta e tenta de novo.
+  for (let i=0; error && i<2; i++){
+    const msg = error.message + " " + (error.code||"");
+    if (/is_private/i.test(msg) && "is_private" in payload) delete payload.is_private;
+    else if (/responsible_id/i.test(msg) && "responsible_id" in payload) delete payload.responsible_id;
+    else if (/PGRST204|42703/i.test(msg)) { delete payload.is_private; delete payload.responsible_id; }
+    else break;
+    ({error} = await sb.from("family_tasks").insert(payload));
+  }
   if (error) return sqlHint(error);
-  $("taskTitle").value=""; $("taskWho").value=""; $("taskDue").value=""; load();
+  if (privado && !("is_private" in payload)) alert("Tarefa salva, mas o Só eu só vale depois de rodar o SQL tarefas-responsavel-31dez no Supabase. Até lá a família pode ver.");
+  else if (!privado && respId !== me.id && !("responsible_id" in payload)) alert("Tarefa salva com o nome do responsável, mas o vínculo só grava depois de rodar o SQL tarefas-responsavel-31dez no Supabase.");
+  $("taskTitle").value=""; load();
 }
 async function toggleTask(id, done){
   const {error} = await sb.from("family_tasks").update({done}).eq("id", id);
