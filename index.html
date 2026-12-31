@@ -199,7 +199,8 @@ section.tab{display:none}section.tab.on{display:block;animation:fade .22s ease}
       <button class="wide" style="margin-top:12px;min-height:56px;font-size:16px" onclick="goTab('lista')">🛒 Abrir lista de hoje</button></div>
     <div class="card"><h3>📅 Eventos de hoje</h3><div id="evHoje"></div>
       <button class="wide sec" style="margin-top:10px" onclick="goTab('cal')">Ver calendário</button></div>
-    <div class="card" id="alertasCard"><h3>🔔 Últimos alertas</h3><div id="msgHoje"></div></div>
+    <div class="card" id="alertasCard"><h3>🔔 Alertas de hoje</h3><div id="msgHoje"></div>
+      <button class="wide sec" style="margin-top:10px;min-height:52px" onclick="goTab('lista')">💬 Ver mensagens de hoje</button></div>
     <div class="card"><h3>✨ Mais da família</h3><p class="sub" id="maisResumo">Documentos, localização, gastos, tarefas e refeições.</p>
       <div class="moregrid">
         <button class="sec" onclick="goMais('docs')">📁 Documentos</button>
@@ -244,6 +245,11 @@ section.tab{display:none}section.tab.on{display:block;animation:fade .22s ease}
       </div>
       <ul id="items"></ul></div>
     <div class="card"><h3>💬 Mensagens e alertas</h3>
+      <p class="sub" id="msgsSub">Mostrando só as mensagens de hoje. As antigas ficam no histórico.</p>
+      <div class="daynav">
+        <div class="daylabel" id="msgsDayLabel">Hoje</div>
+        <button class="sec" id="msgsAllBtn" onclick="toggleMsgsAll()">Ver histórico</button>
+      </div>
       <div class="stack">
         <input id="msgBody" placeholder="Ex.: Não achei o leite, pega outro?">
         <button class="wide" onclick="sendMessage()">Enviar para a família</button>
@@ -408,6 +414,9 @@ let itemsCache = [], eventsCache = [], membersCache = [], msgsCache = [];
 let docsCache = [], locCache = [], expCache = [], tasksCache = [], mealsCache = [];
 let docFolderSel = "Todas";
 let listaDayOffset = 0, listaShowAll = false, listaStatusFilter = "todos";
+let msgsShowAll = false;
+const msgsOfDay = d => msgsCache.filter(m => m.created_at && sameDay(new Date(m.created_at), d));
+function toggleMsgsAll(){ msgsShowAll = !msgsShowAll; renderAll(); }
 const listaDay = () => { const d = new Date(); d.setDate(d.getDate() + listaDayOffset); return d; };
 const itemDay = i => i.created_at ? new Date(i.created_at) : null;
 const itemsOfDay = d => itemsCache.filter(i => { const c = itemDay(i); return c && sameDay(c, d); });
@@ -1073,8 +1082,17 @@ function renderAll(){
   $("evHoje").innerHTML = evH.map(evCard).join("") || `<div class="empty">Nenhum evento hoje 🎉</div>`;
   const msgHtml = m => `<div class="msg ${esc(m.kind)}"><div>${esc(m.body)}</div>
     <div class="meta">${esc(m.author_name || "Família")} • ${new Date(m.created_at).toLocaleString("pt-BR",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"})}</div></div>`;
-  $("messages").innerHTML = msgsCache.map(msgHtml).join("") || `<div class="empty">Nenhuma mensagem ainda.</div>`;
-  $("msgHoje").innerHTML = msgsCache.slice(0,3).map(msgHtml).join("") || `<div class="empty">Nenhum alerta ainda.</div>`;
+  const msgsHoje = msgsOfDay(hoje);
+  const msgsVisiveis = msgsShowAll ? msgsCache : msgsHoje;
+  $("msgsDayLabel").textContent = msgsShowAll ? "Histórico"
+    : "Hoje • " + hoje.toLocaleDateString("pt-BR",{day:"2-digit",month:"short"});
+  $("msgsAllBtn").textContent = msgsShowAll ? "Só hoje" : "Ver histórico";
+  $("msgsSub").textContent = msgsShowAll
+    ? "Histórico completo (últimas 50 mensagens). Toque em Só hoje para voltar."
+    : "Mostrando só as mensagens de hoje. As antigas ficam no histórico.";
+  $("messages").innerHTML = msgsVisiveis.map(msgHtml).join("")
+    || `<div class="empty">${msgsShowAll ? "Nenhuma mensagem ainda." : "Nenhuma mensagem hoje ainda. Envie a primeira acima ☝️"}</div>`;
+  $("msgHoje").innerHTML = msgsHoje.slice(0,3).map(msgHtml).join("") || `<div class="empty">Nenhum alerta hoje ainda.</div>`;
   const itemHtml = i => {
     const st = i.status || (i.done ? "comprado" : "falta");
     const quem = i.marked_by_name
@@ -1121,8 +1139,8 @@ async function postMessage(body, kind = "mensagem", itemId = null){
   if (error) { alert(error.message); return; }
   // Realtime continua funcionando; a fila do banco dispara o push após gravar a mensagem.
 }
-async function sendMessage(){ await postMessage($("msgBody").value, "mensagem"); $("msgBody").value = ""; load(); }
-async function quickAlert(texto){ await postMessage(texto, "alerta"); load(); }
+async function sendMessage(){ await postMessage($("msgBody").value, "mensagem"); $("msgBody").value = ""; msgsShowAll = false; load(); }
+async function quickAlert(texto){ await postMessage(texto, "alerta"); msgsShowAll = false; load(); }
 async function addEvent(){
   if (!family) return alert("Crie ou entre numa família primeiro (aba Família).");
   if (!$("evTitle").value.trim() || !$("evDate").value) return alert("Preencha evento e data/hora.");
