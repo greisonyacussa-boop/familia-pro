@@ -420,7 +420,7 @@ const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON, {auth:{flowType:"i
 let family = null, me = null, channel = null, channel2 = null;
 let itemsCache = [], eventsCache = [], membersCache = [], msgsCache = [];
 let docsCache = [], locCache = [], expCache = [], tasksCache = [], mealsCache = [];
-let templatesCache = [], templatesReady = null;
+let templatesCache = [], templatesReady = null, templatesError = "";
 let docFolderSel = "Todas";
 let listaDayOffset = 0, listaShowAll = false, listaStatusFilter = "todos";
 let msgsShowAll = false;
@@ -1030,7 +1030,7 @@ async function load(){
   docsCache = extra[0].data || []; locCache = extra[1].data || []; expCache = extra[2].data || [];
   tasksCache = extra[3].data || []; mealsCache = extra[4].data || [];
   const tpl = await sb.from("shopping_templates").select("*").eq("family_id", family.id).eq("created_by", me.id).order("created_at",{ascending:false});
-  templatesReady = !tpl.error; templatesCache = tpl.data || [];
+  templatesReady = !tpl.error; templatesCache = tpl.data || []; templatesError = tpl.error ? (tpl.error.message||tpl.error.code||"erro") : "";
   renderAll();
 }
 function renderMembers(el){
@@ -1165,7 +1165,7 @@ function currentSharedWith(){
 function renderTemplates(){
   const el = $("templates"); if (!el) return;
   if (templatesReady === false){
-    el.innerHTML = `<p class="sub">♻️ Listas salvas: falta rodar o SQL <b>lista-reutilizavel-31dez</b> no Supabase. O resto do app segue normal.</p>`;
+    el.innerHTML = `<p class="sub">♻️ Listas salvas indisponíveis. Diagnóstico: <b>${esc(templatesError||"erro desconhecido")}</b><br>Se já rodou o SQL, rode o ajuste de permissão (grant) que o Muse mandou.</p>`;
     return;
   }
   el.innerHTML = templatesCache.length ? templatesCache.map(t => {
@@ -1179,7 +1179,7 @@ function renderTemplates(){
 }
 async function saveTemplate(){
   if (!family) return alert("Crie ou entre numa família primeiro (aba Família).");
-  if (templatesReady === false) return alert("Falta rodar o SQL lista-reutilizavel-31dez no Supabase para ativar as listas salvas.");
+  if (templatesReady === false) return alert("Listas salvas indisponíveis: " + (templatesError||"erro desconhecido"));
   const fonte = listaShowAll ? itemsOfDay(new Date()) : itemsOfDay(listaDay());
   const vistos = new Set(), itens = [];
   for (const i of fonte){
