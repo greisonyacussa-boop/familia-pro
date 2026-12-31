@@ -251,10 +251,11 @@ section.tab{display:none}section.tab.on{display:block;animation:fade .22s ease}
         <button class="sec" id="listaAllBtn" onclick="toggleListaAll()">Todos</button>
       </div>
       <div class="resumo" id="resumo"></div>
+      <div class="resumo" id="totais"></div>
       <div id="shareBox"></div>
       <div class="fchips" id="listaFilters"></div>
       <div class="stack">
-        <div class="row"><input id="item" placeholder="O que falta comprar? (ex.: Leite)" enterkeyhint="done" onkeydown="if(event.key==='Enter')addItem()"><input id="qty" placeholder="Qtd" style="flex:0 0 92px"></div>
+        <div class="row"><input id="item" placeholder="O que falta comprar? (ex.: Leite)" enterkeyhint="done" onkeydown="if(event.key==='Enter')addItem()"><input id="qty" placeholder="Qtd" inputmode="decimal" style="flex:0 0 76px"><input id="itemPrice" placeholder="R$ estim." inputmode="decimal" style="flex:0 0 104px"></div>
         <select id="itemCat"><option>Outros</option><option>Frutas e verduras</option><option>Laticínios</option><option>Padaria</option><option>Carnes</option><option>Bebidas</option><option>Limpeza</option><option>Higiene</option></select>
         <button class="wide" style="min-height:58px;font-size:17px" onclick="addItem()">➕ Adicionar na lista de hoje</button>
       </div>
@@ -444,6 +445,11 @@ let calFilter = "todos";
 // Antes disso o seletor fica desativado — privacidade só no cliente
 // não é privacidade real, então nada é prometido sem o banco.
 let shareReady = false, shareMode = "todos", shareSel = new Set();
+let priceReady = null;
+const brl = v => Number(v||0).toLocaleString("pt-BR",{style:"currency",currency:"BRL"});
+const parsePrice = v => { const n = parseFloat(String(v??"").replace(/[^0-9,.-]/g,"").replace(/\.(?=\d{3})/g,"").replace(",",".")); return isFinite(n) && n >= 0 ? Math.round(n*100)/100 : null; };
+const qtyNum = i => { const n = parseFloat(String(i.qty??"").replace(",",".")); return isFinite(n) && n > 0 ? n : 1; };
+const itemTotal = i => { const pr = parsePrice(i.price); return pr == null ? 0 : pr * qtyNum(i); };
 function setShareMode(m){ shareMode = m; if (m !== "pessoas") shareSel.clear(); renderAll(); }
 function toggleShareMember(uid){
   shareMode = "pessoas";
@@ -1085,6 +1091,10 @@ async function load(){
     const probe = await sb.from("shopping_items").select("shared_with").limit(1);
     shareReady = !probe.error;
   }
+  if (priceReady !== true) {
+    const probeP = await sb.from("shopping_items").select("price").limit(1);
+    priceReady = !probeP.error;
+  }
   const extra = await Promise.all([
     sb.from("family_documents").select("*").eq("family_id", family.id).order("created_at",{ascending:false}),
     sb.from("family_locations").select("*").eq("family_id", family.id).eq("sharing", true).order("updated_at",{ascending:false}),
@@ -1185,6 +1195,11 @@ function renderAll(){
   $("listaAllBtn").textContent = listaShowAll ? "Só hoje" : "Todos";
   $("resumo").innerHTML =
     `<span>🛒 Falta: ${conta("falta")}</span><span>✅ Comprado: ${conta("comprado")}</span><span>❌ Não achei: ${conta("nao_achei")}</span>`;
+  const soma = f => itemsDia.filter(f).reduce((a,i)=>a+itemTotal(i),0);
+  const semPreco = itemsDia.filter(i=>parsePrice(i.price)==null).length;
+  $("totais").innerHTML = priceReady === false
+    ? `<span>💰 Preço/total: falta rodar o SQL preco-lista-31dez no Supabase</span>`
+    : `<span>💰 Estimado do dia: ${brl(soma(()=>true))}</span><span>✅ Comprado: ${brl(soma(i=>stOf(i)==="comprado"))}</span><span>🛒 Falta comprar: ${brl(soma(i=>stOf(i)!=="comprado"))}</span>${semPreco?`<span>${semPreco} sem preço</span>`:""}`;
   $("listaFilters").innerHTML = [["todos","Tudo"],["falta","🛒 Falta"],["comprado","✅ Comprado"],["nao_achei","❌ Não achei"]]
     .map(([f,l]) => `<button class="fchip ${listaStatusFilter===f?"on":""}" onclick="setListaFilter('${f}')">${l}</button>`).join("");
   const outros = membersCache.filter(m => !me || m.user_id !== me.id);
@@ -1221,7 +1236,9 @@ function renderAll(){
     const shareBadge = !Array.isArray(i.shared_with) ? ""
       : i.shared_with.length <= 1 ? `<div class="quem">🔒 Só você vê</div>`
       : `<div class="quem">👥 ${esc(i.shared_with.map(uid => uid === me?.id ? "você" : (memberName(uid) || "membro")).join(", "))}</div>`;
-    return `<li class="item ${st}"><span class="nome">${esc(i.name)}${i.qty ? " · " + esc(i.qty) : ""}</span><div class="sts">${botoes}</div>${quem}${shareBadge}</li>`;
+    const preco = parsePrice(i.price);
+    const precoHtml = preco == null ? "" : `<div class="quem">💰 ${brl(preco)}${qtyNum(i)!==1 ? ` × ${esc(i.qty)} = <b>${brl(itemTotal(i))}</b>` : ""}</div>`;
+    return `<li class="item ${st}"><span class="nome">${esc(i.name)}${i.qty ? " · " + esc(i.qty) : ""}</span> <button class="linklike" style="font-size:13px" onclick="editPrice('${i.id}')">💰 ${preco==null?"preço":"editar"}</button><div class="sts">${botoes}</div>${precoHtml}${quem}${shareBadge}</li>`;
   };
   const ordem = {falta:0, nao_achei:1, comprado:2};
   const visiveis = itemsDia
@@ -1264,7 +1281,7 @@ async function saveTemplate(){
     const chave = (i.name||"").trim().toLowerCase();
     if (!chave || vistos.has(chave)) continue;
     vistos.add(chave);
-    itens.push({name:i.name.trim(), qty:i.qty||"", category:i.category||"Outros"});
+    itens.push({name:i.name.trim(), qty:i.qty||"", category:i.category||"Outros", price:parsePrice(i.price)});
   }
   if (!itens.length) return alert("A lista exibida está vazia. Adicione itens antes de salvar.");
   const nome = $("tplName").value.trim() || ("Mercado " + new Date().toLocaleDateString("pt-BR"));
@@ -1283,10 +1300,11 @@ async function useTemplate(id){
   const rows = novos.map(i => {
     const r = {family_id:family.id, name:i.name.trim(), qty:i.qty||"", category:i.category||"Outros", status:"falta", created_by:me.id};
     if (shareReady) r.shared_with = shared_with;
+    if (priceReady && parsePrice(i.price) != null) r.price = parsePrice(i.price);
     return r;
   });
   let {error} = await sb.from("shopping_items").insert(rows);
-  if (error) ({error} = await sb.from("shopping_items").insert(rows.map(({category, ...r}) => r)));
+  if (error) ({error} = await sb.from("shopping_items").insert(rows.map(({category, price, ...r}) => r)));
   if (error) return alert(error.message);
   listaShowAll = false; listaDayOffset = 0; listaStatusFilter = "todos";
   await load();
@@ -1306,10 +1324,24 @@ async function addItem(){
   const shared_with = currentSharedWith();
   const base = {family_id:family.id, name:$("item").value.trim(), qty:$("qty").value, status:"falta", created_by:me.id};
   if (shareReady) base.shared_with = shared_with;
+  const precoNovo = parsePrice($("itemPrice").value);
+  if (priceReady && precoNovo != null) base.price = precoNovo;
   let {error} = await sb.from("shopping_items").insert({...base, category:$("itemCat").value});
-  if (error) ({error} = await sb.from("shopping_items").insert(base));
+  if (error) { const {price, ...semPreco} = base; ({error} = await sb.from("shopping_items").insert(semPreco)); if (!error && precoNovo != null) alert("Item adicionado, mas o preço só grava depois do SQL preco-lista-31dez."); }
   if (error) return alert(error.message);
-  $("item").value = ""; $("qty").value = ""; listaShowAll = false; listaDayOffset = 0; listaStatusFilter = "todos"; load();
+  $("item").value = ""; $("qty").value = ""; $("itemPrice").value = ""; listaShowAll = false; listaDayOffset = 0; listaStatusFilter = "todos"; load();
+}
+async function editPrice(id){
+  const i = itemsCache.find(x=>x.id===id); if (!i) return;
+  if (priceReady === false) return alert("Falta rodar o SQL preco-lista-31dez no Supabase para gravar preço.");
+  const atual = parsePrice(i.price);
+  const v = prompt(`Preço estimado de "${i.name}" (ex.: 8,99). Vazio apaga o preço.`, atual==null?"":String(atual).replace(".",","));
+  if (v === null) return;
+  const preco = v.trim()==="" ? null : parsePrice(v);
+  if (v.trim()!=="" && preco==null) return alert("Preço inválido. Use ex.: 8,99");
+  const {error} = await sb.from("shopping_items").update({price:preco}).eq("id", id);
+  if (error) return alert(error.message);
+  load();
 }
 async function setStatus(id, status){
   const {data:item, error} = await sb.from("shopping_items")
