@@ -297,15 +297,19 @@ section.tab{display:none}section.tab.on{display:block;animation:fade .22s ease}
 
     <div class="panel" id="panel-docs">
       <div class="card"><h3>📁 Documentos importantes à mão</h3>
-        <p class="sub">Guarde o link do documento (Drive, foto, PDF) na pasta certa: escolar, médico, viagem e casa.</p>
+        <p class="sub">Envie foto ou PDF direto do celular (até 10 MB) ou guarde um link, na pasta certa. 🔒 Só eu = só você vê.</p>
         <div class="folders" id="folders"></div>
         <div id="docsList"></div></div>
       <div class="card"><h3>➕ Adicionar documento</h3><div class="stack">
         <input id="docTitle" placeholder="Nome (ex.: Carteira de vacinação)">
         <select id="docFolder"><option>Família</option><option>Privado</option><option>Casa</option><option>Esportes</option><option>Férias</option><option>Finanças</option><option>Trabalho</option></select>
-        <input id="docUrl" placeholder="Link do documento (https://...)" inputmode="url">
+        <label class="sub" for="docFile">📎 Foto ou PDF do celular (até 10 MB)</label>
+        <input id="docFile" type="file" accept="image/*,application/pdf">
+        <small class="sub" id="docFileInfo"></small>
+        <input id="docUrl" placeholder="Ou link do documento (https://...)" inputmode="url">
+        <select id="docVisibility"><option value="family">👨‍👩‍👧 Família toda vê</option><option value="private">🔒 Só eu vejo</option></select>
         <input id="docNotes" placeholder="Observação (opcional)">
-        <button class="wide" onclick="addDoc()">Guardar documento</button>
+        <button class="wide" id="docSaveBtn" onclick="addDoc()">Guardar documento</button>
       </div></div>
     </div>
 
@@ -1438,13 +1442,17 @@ function renderExtras(){
   const hojeLocal = `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,"0")}-${String(now.getDate()).padStart(2,"0")}`;
   // Documentos
   $("folders").innerHTML = FOLDERS.map(([nome,ic]) => {
-    const n = nome==="Todas" ? docsCache.length : docsCache.filter(d=>d.folder===nome).length;
+    const vis = docsCache.filter(d=>!(docIsPrivate(d) && d.created_by !== me?.id)); const n = nome==="Todas" ? vis.length : vis.filter(d=>d.folder===nome).length;
     return `<div class="folder ${docFolderSel===nome?"on":""}" onclick="pickFolder('${nome}')"><div class="fi">${ic}</div><b>${nome}</b><small>${n} arquivo${n===1?"":"s"}</small></div>`;
   }).join("");
-  const docs = docFolderSel==="Todas" ? docsCache : docsCache.filter(d=>d.folder===docFolderSel);
-  $("docsList").innerHTML = docs.map(d => `<div class="mini"><div style="font-size:24px">📄</div><div class="grow"><b>${esc(d.title)}</b>
-    <small>${esc(d.folder)}${d.notes?" • "+esc(d.notes):""}</small><br><a href="${esc(d.url)}" target="_blank" rel="noopener">Abrir documento ↗</a></div>
-    <button class="del" onclick="delRow('family_documents','${d.id}')">Excluir</button></div>`).join("")
+  const visibleDocs = docsCache.filter(d => !(docIsPrivate(d) && d.created_by !== me?.id));
+  const docs = docFolderSel==="Todas" ? visibleDocs : visibleDocs.filter(d=>d.folder===docFolderSel);
+  $("docsList").innerHTML = docs.map(d => `<div class="mini"><div style="font-size:24px">${d.mime_type?.startsWith("image/")?"🖼️":d.storage_path?"📄":"🔗"}</div><div class="grow"><b>${esc(d.title)}</b>
+    <small>${esc(d.folder)}${docIsPrivate(d)?" • 🔒 Só você vê":""}${d.file_size?" • "+fmtSize(d.file_size):""}${d.notes?" • "+esc(d.notes):""}</small><br>
+    ${d.storage_path
+      ? `<button class="sec small" onclick="openDoc('${d.id}',false)">Abrir ↗</button> <button class="sec small" onclick="openDoc('${d.id}',true)">Baixar ⬇</button>`
+      : `<a href="${esc(d.url||"#")}" target="_blank" rel="noopener">Abrir documento ↗</a>`}</div>
+    <button class="del" onclick="delDoc('${d.id}')">Excluir</button></div>`).join("")
     || `<div class="empty">Nenhum documento nesta pasta ainda.</div>`;
   // Localização
   $("locList").innerHTML = locCache.map(l => `<div class="mini">
@@ -1494,14 +1502,63 @@ async function delRow(table, id){
   if (error) return sqlHint(error);
   load();
 }
+const DOC_BUCKET = "familia-docs", DOC_MAX = 10*1024*1024;
+const docIsPrivate = d => d.is_private === true || d.folder === "Privado";
+const fmtSize = b => b>=1048576 ? (b/1048576).toFixed(1).replace(".",",")+" MB" : Math.max(1,Math.round(b/1024))+" KB";
+async function openDoc(id, download){
+  const d = docsCache.find(x=>x.id===id); if (!d?.storage_path) return;
+  const {data, error} = await sb.storage.from(DOC_BUCKET).createSignedUrl(d.storage_path, 3600, download?{download:d.file_name||true}:undefined);
+  if (error || !data?.signedUrl) return alert("Não consegui abrir o arquivo. " + (error?.message||"") + "\nSe for a primeira vez, rode o SQL de upload no Supabase.");
+  window.open(data.signedUrl, "_blank", "noopener");
+}
+async function delDoc(id){
+  const d = docsCache.find(x=>x.id===id); if (!d) return;
+  if (!confirm(`Excluir "${d.title}"?` + (d.storage_path ? " O arquivo enviado também será apagado." : ""))) return;
+  if (d.storage_path){
+    const {error:se} = await sb.storage.from(DOC_BUCKET).remove([d.storage_path]);
+    if (se) return alert("Não consegui apagar o arquivo: " + se.message);
+  }
+  const {error} = await sb.from("family_documents").delete().eq("id", id);
+  if (error) return sqlHint(error);
+  load();
+}
 async function addDoc(){
   if (needFamily()) return;
+  const file = $("docFile").files?.[0] || null;
   const url = $("docUrl").value.trim();
-  if (!$("docTitle").value.trim() || !/^https?:\/\//i.test(url)) return alert("Preencha nome e link válido (https://...).");
-  const {error} = await sb.from("family_documents").insert({family_id:family.id, folder:$("docFolder").value,
-    title:$("docTitle").value.trim(), url, notes:$("docNotes").value.trim() || null, created_by:me.id});
-  if (error) return sqlHint(error);
-  $("docTitle").value=""; $("docUrl").value=""; $("docNotes").value=""; docFolderSel=$("docFolder").value; load();
+  const folder = $("docFolder").value;
+  const isPrivate = folder === "Privado" || $("docVisibility").value === "private";
+  const title = $("docTitle").value.trim() || (file ? file.name.replace(/\.[^.]+$/,"") : "");
+  if (!title) return alert("Preencha o nome do documento.");
+  if (!file && !/^https?:\/\//i.test(url)) return alert("Escolha uma foto/PDF do celular ou preencha um link válido (https://...).");
+  if (file && file.size > DOC_MAX) return alert(`Arquivo muito grande (${fmtSize(file.size)}). O limite é 10 MB.`);
+  if (file && !(file.type.startsWith("image/") || file.type === "application/pdf")) return alert("Só aceito foto (imagem) ou PDF.");
+  const btn = $("docSaveBtn"); btn.disabled = true; btn.textContent = file ? "Enviando arquivo…" : "Guardando…";
+  let path = null;
+  try {
+    if (file){
+      const ext = (file.name.split(".").pop()||"bin").toLowerCase().replace(/[^a-z0-9]/g,"").slice(0,8) || "bin";
+      path = `${family.id}/${me.id}/${crypto.randomUUID()}.${ext}`;
+      const {error:ue} = await sb.storage.from(DOC_BUCKET).upload(path, file, {contentType:file.type, upsert:false});
+      if (ue) throw new Error(ue.message + "\n\nSe for a primeira vez, rode o SQL de upload de documentos no Supabase (SQL Editor > Run).");
+    }
+    const row = {family_id:family.id, folder, title, url: file ? null : url,
+      notes:$("docNotes").value.trim() || null, created_by:me.id, is_private:isPrivate,
+      storage_path:path, file_name:file?.name||null, mime_type:file?.type||null, file_size:file?.size||null};
+    let {error} = await sb.from("family_documents").insert(row);
+    if (error && !file && /is_private|storage_path|file_name|mime_type|file_size|schema cache/i.test(error.message||"")){
+      // Antes do SQL: link continua funcionando como antes (sem privacidade real).
+      ({error} = await sb.from("family_documents").insert({family_id:family.id, folder, title, url,
+        notes:row.notes, created_by:me.id}));
+      if (!error && isPrivate) alert("Guardado, mas a privacidade real só ativa depois do SQL de upload no Supabase.");
+    }
+    if (error) throw error;
+    $("docTitle").value=""; $("docUrl").value=""; $("docNotes").value=""; $("docFile").value=""; $("docFileInfo").textContent="";
+    docFolderSel=folder; load();
+  } catch(e){
+    if (path) await sb.storage.from(DOC_BUCKET).remove([path]).catch(()=>{});
+    alert(e.message || "Não consegui guardar o documento.");
+  } finally { btn.disabled=false; btn.textContent="Guardar documento"; }
 }
 function shareLocation(){
   if (needFamily()) return;
