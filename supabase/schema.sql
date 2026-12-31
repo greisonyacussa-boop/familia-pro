@@ -5,6 +5,11 @@ create extension if not exists pgcrypto;
 create table if not exists public.families(id uuid primary key default gen_random_uuid(),name text not null,invite_code text unique not null default upper(substr(md5(random()::text),1,6)),owner_id uuid not null references auth.users(id),trial_ends_at timestamptz not null default now()+interval '15 days',plan text not null default 'trial',created_at timestamptz default now());
 create table if not exists public.family_members(family_id uuid references public.families(id) on delete cascade,user_id uuid references auth.users(id) on delete cascade,role text default 'member',primary key(family_id,user_id));
 create table if not exists public.events(id uuid primary key default gen_random_uuid(),family_id uuid references public.families(id) on delete cascade,title text not null,starts_at timestamptz not null,notes text,created_by uuid references auth.users(id),created_at timestamptz default now());
+-- Responsável pela missão do evento (vazio = quem criou)
+alter table public.events add column if not exists responsible_id uuid references auth.users(id) on delete set null;
+create index if not exists events_responsible_idx on public.events(family_id, responsible_id);
+grant select, insert, update, delete on public.events to authenticated;
+notify pgrst, 'reload schema';
 create table if not exists public.shopping_items(id uuid primary key default gen_random_uuid(),family_id uuid references public.families(id) on delete cascade,name text not null,qty text,price numeric,done boolean default false,created_by uuid references auth.users(id),created_at timestamptz default now());
 
 -- Nome de exibição de cada membro (para mostrar "quem marcou")
@@ -627,4 +632,51 @@ create policy tpl_delete on public.shopping_templates for delete
   using (public.is_member(family_id) and public.is_active_family(family_id) and created_by = auth.uid());
 
 grant select, insert, update, delete on public.shopping_templates to authenticated;
+notify pgrst, 'reload schema';
+-- Família Pro — responsável pela missão + evento privado (31/12/2026)
+-- Rodar no Supabase do Família Pro > SQL Editor > Run.
+-- Reexecutável, não apaga dados. Evento antigo: responsável = quem
+-- criou, visível para a família toda, como hoje.
+alter table public.events
+  add column if not exists responsible_id uuid references auth.users(id) on delete set null;
+alter table public.events
+  add column if not exists is_private boolean not null default false;
+
+create index if not exists events_responsible_idx
+  on public.events(family_id, responsible_id);
+
+-- RLS real: evento privado só quem criou vê/mexe; escrita exige
+-- trial/assinatura ativa (vencido = somente leitura).
+alter table public.events enable row level security;
+drop policy if exists e_all on public.events;
+drop policy if exists data_select on public.events;
+drop policy if exists data_insert on public.events;
+drop policy if exists data_update on public.events;
+drop policy if exists data_delete on public.events;
+drop policy if exists ev_select on public.events;
+drop policy if exists ev_insert on public.events;
+drop policy if exists ev_update on public.events;
+drop policy if exists ev_delete on public.events;
+create policy ev_select on public.events for select
+  using (public.is_member(family_id)
+    and (coalesce(is_private,false) = false or created_by = auth.uid()));
+create policy ev_insert on public.events for insert
+  with check (public.is_member(family_id)
+    and public.is_active_family(family_id)
+    and created_by = auth.uid()
+    and (coalesce(is_private,false) = false
+      or responsible_id is null or responsible_id = auth.uid()));
+create policy ev_update on public.events for update
+  using (public.is_member(family_id)
+    and public.is_active_family(family_id)
+    and (coalesce(is_private,false) = false or created_by = auth.uid()))
+  with check (public.is_member(family_id)
+    and public.is_active_family(family_id)
+    and (coalesce(is_private,false) = false or created_by = auth.uid()));
+create policy ev_delete on public.events for delete
+  using (public.is_member(family_id)
+    and public.is_active_family(family_id)
+    and (coalesce(is_private,false) = false or created_by = auth.uid()));
+
+grant select, insert, update, delete on public.events to authenticated;
 notify pgrst, 'reload schema';
