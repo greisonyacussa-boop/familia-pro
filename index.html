@@ -331,6 +331,25 @@ section.tab{display:none}section.tab.on{display:block;animation:fade .22s ease}
           </div>
           <label class="sub" for="taskResponsible" style="margin:0">🎯 Quem é o responsável pela missão?</label>
           <select id="taskResponsible"></select>
+          <label class="sub" for="taskRecurrence" style="margin:0">🔁 Repetir esta tarefa?</label>
+          <select id="taskRecurrence" onchange="document.getElementById('taskWeekdays').style.display=this.value==='weekdays'?'':'none'">
+            <option value="none">Não repete (uma vez só)</option>
+            <option value="daily">Todo dia</option>
+            <option value="weekdays">Dias da semana escolhidos (ex.: lixo seg/qua/sex)</option>
+            <option value="weekly">Toda semana (mesmo dia)</option>
+            <option value="monthly">Todo mês (mesmo dia)</option>
+          </select>
+          <div id="taskWeekdays" style="display:none">
+            <div class="row" style="flex-wrap:wrap;gap:6px">
+              <label class="fchip"><input type="checkbox" class="taskWd" value="0"> Dom</label>
+              <label class="fchip"><input type="checkbox" class="taskWd" value="1"> Seg</label>
+              <label class="fchip"><input type="checkbox" class="taskWd" value="2"> Ter</label>
+              <label class="fchip"><input type="checkbox" class="taskWd" value="3"> Qua</label>
+              <label class="fchip"><input type="checkbox" class="taskWd" value="4"> Qui</label>
+              <label class="fchip"><input type="checkbox" class="taskWd" value="5"> Sex</label>
+              <label class="fchip"><input type="checkbox" class="taskWd" value="6"> Sáb</label>
+            </div>
+          </div>
           <label class="sub" for="taskVisibility" style="margin:0">👀 Quem vê esta tarefa?</label>
           <select id="taskVisibility"><option value="familia">👨‍👩‍👧 Família toda</option><option value="privado">🔒 Só eu (rotina pessoal)</option></select>
           <button class="wide" id="taskSubmit" onclick="addTask()">Adicionar tarefa</button><button class="wide sec" id="taskCancel" style="display:none" onclick="cancelEditTask()">Cancelar edição</button>
@@ -464,28 +483,67 @@ const eventColor = e => responsibleOf(e) ? memberColor(responsibleOf(e)) : color
 const canSeeEvent = e => !e.is_private || e.created_by === me?.id;
 const taskResponsibleOf = t => t.responsible_id || t.created_by;
 const canSeeTask = t => !t.is_private || t.created_by === me?.id;
+const WD_NAMES = ["dom","seg","ter","qua","qui","sex","sáb"];
+const isoOf = d => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
+const parseDay = iso => { const [y,m,dd]=String(iso).slice(0,10).split("-").map(Number); return new Date(y,m-1,dd); };
+const isRecurring = t => t.recurrence && t.recurrence !== "none";
+function occursOn(t, d){
+  if (!t.due_date) return false;
+  const start = parseDay(t.due_date);
+  if (d < start) return false;
+  if (t.recurrence === "daily") return true;
+  if (t.recurrence === "weekdays") return (t.recurrence_days||[]).includes(d.getDay());
+  if (t.recurrence === "weekly") return d.getDay() === start.getDay();
+  if (t.recurrence === "monthly"){
+    const last = new Date(d.getFullYear(), d.getMonth()+1, 0).getDate();
+    return d.getDate() === Math.min(start.getDate(), last);
+  }
+  return isoOf(d) === String(t.due_date).slice(0,10);
+}
+// Ocorrência atual: a mais recente até hoje se pendente; senão a próxima.
+function taskOccurrence(t){
+  const hoje = new Date(); hoje.setHours(0,0,0,0);
+  if (!isRecurring(t)) return {date: t.due_date?String(t.due_date).slice(0,10):null, done: !!t.done};
+  const feitas = new Set((t.done_dates||[]).map(x=>String(x).slice(0,10)));
+  let ultima = null, proxima = null;
+  for (let i=-370;i<=370;i++){
+    const d = new Date(hoje); d.setDate(hoje.getDate()+i);
+    if (!occursOn(t,d)) continue;
+    if (i<=0) ultima = d; else { proxima = d; break; }
+  }
+  if (ultima && !feitas.has(isoOf(ultima))) return {date: isoOf(ultima), done:false};
+  if (proxima) return {date: isoOf(proxima), done:false};
+  if (ultima) return {date: isoOf(ultima), done:true};
+  return {date: t.due_date?String(t.due_date).slice(0,10):null, done:false};
+}
+const recurrenceLabel = t => !isRecurring(t) ? "" :
+  t.recurrence==="daily" ? "🔁 todo dia" :
+  t.recurrence==="weekdays" ? "🔁 " + (t.recurrence_days||[]).slice().sort().map(d=>WD_NAMES[d]).join("/") :
+  t.recurrence==="weekly" ? "🔁 toda semana" : "🔁 todo mês";
 let editingEventId = null, editingTaskId = null;
 const localInputValue = iso => { const d=new Date(iso); const pad=n=>String(n).padStart(2,"0"); return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`; };
 function cancelEditEvent(){ editingEventId=null; $("evFormTitle").textContent="➕ Novo evento"; $("evSubmit").textContent="Adicionar ao calendário"; $("evCancel").style.display="none"; $("evTitle").value=""; $("evDate").value=""; $("evVisibility").value="familia"; if(me) $("evResponsible").value=me.id; }
 function editEvent(id){ const e=eventsCache.find(x=>x.id===id); if(!e) return; if(e.is_private && e.created_by!==me?.id) return alert("Evento privado só o dono edita."); editingEventId=id; goTab("cal"); $("evTitle").value=e.title||""; $("evDate").value=localInputValue(e.starts_at); $("evVisibility").value=e.is_private?"privado":"familia"; renderCalLegend(); $("evResponsible").value=responsibleOf(e)||me.id; $("evFormTitle").textContent="✏️ Editar evento"; $("evSubmit").textContent="Salvar alterações"; $("evCancel").style.display=""; $("evFormCard").scrollIntoView({behavior:"smooth"}); setTimeout(()=>$("evTitle").focus(),350); }
-function cancelEditTask(){ editingTaskId=null; $("taskFormTitle").textContent="✅ Tarefas da família"; $("taskSubmit").textContent="Adicionar tarefa"; $("taskCancel").style.display="none"; $("taskTitle").value=""; $("taskVisibility").value="familia"; if(me) $("taskResponsible").value=me.id; }
-function editTask(id){ const t=tasksCache.find(x=>x.id===id); if(!t) return; if(t.is_private && t.created_by!==me?.id) return alert("Tarefa privada só o dono edita."); editingTaskId=id; goMais("tarefas"); $("taskTitle").value=t.title||""; if(t.category) $("taskCat").value=t.category; $("taskDue").value=t.due_date?String(t.due_date).slice(0,10):""; $("taskVisibility").value=t.is_private?"privado":"familia"; renderCalLegend(); $("taskResponsible").value=taskResponsibleOf(t)||me.id; $("taskFormTitle").textContent="✏️ Editar tarefa"; $("taskSubmit").textContent="Salvar alterações"; $("taskCancel").style.display=""; $("taskFormCard").scrollIntoView({behavior:"smooth"}); setTimeout(()=>$("taskTitle").focus(),350); }
+function cancelEditTask(){ editingTaskId=null; $("taskFormTitle").textContent="✅ Tarefas da família"; $("taskSubmit").textContent="Adicionar tarefa"; $("taskCancel").style.display="none"; $("taskTitle").value=""; $("taskVisibility").value="familia"; $("taskRecurrence").value="none"; $("taskWeekdays").style.display="none"; document.querySelectorAll(".taskWd").forEach(c=>c.checked=false); if(me) $("taskResponsible").value=me.id; }
+function editTask(id){ const t=tasksCache.find(x=>x.id===id); if(!t) return; if(t.is_private && t.created_by!==me?.id) return alert("Tarefa privada só o dono edita."); editingTaskId=id; goMais("tarefas"); $("taskTitle").value=t.title||""; if(t.category) $("taskCat").value=t.category; $("taskDue").value=t.due_date?String(t.due_date).slice(0,10):""; $("taskVisibility").value=t.is_private?"privado":"familia"; $("taskRecurrence").value=t.recurrence||"none"; $("taskWeekdays").style.display=t.recurrence==="weekdays"?"":"none"; document.querySelectorAll(".taskWd").forEach(c=>c.checked=(t.recurrence_days||[]).includes(Number(c.value))); renderCalLegend(); $("taskResponsible").value=taskResponsibleOf(t)||me.id; $("taskFormTitle").textContent="✏️ Editar tarefa"; $("taskSubmit").textContent="Salvar alterações"; $("taskCancel").style.display=""; $("taskFormCard").scrollIntoView({behavior:"smooth"}); setTimeout(()=>$("taskTitle").focus(),350); }
 const taskDueLabel = t => {
-  if (!t.due_date) return "sem data";
+  const occ = taskOccurrence(t);
+  if (!occ.date) return "sem data";
   const hoje = new Date(); hoje.setHours(0,0,0,0);
-  const d = new Date(String(t.due_date).slice(0,10) + "T12:00");
-  const diff = Math.round((new Date(d.getFullYear(),d.getMonth(),d.getDate()) - hoje) / 86400000);
+  const d = parseDay(occ.date);
+  const diff = Math.round((d - hoje) / 86400000);
   const data = d.toLocaleDateString("pt-BR",{day:"2-digit",month:"short"});
-  return diff === 0 ? "📅 hoje" : diff === 1 ? "📅 amanhã" : diff < 0 && !t.done ? `⚠️ atrasada (${data})` : "📅 " + data;
+  return diff === 0 ? "📅 hoje" : diff === 1 ? "📅 amanhã" : diff < 0 && !occ.done ? `⚠️ atrasada (${data})` : "📅 " + data;
 };
 function taskCard(t){
+  const occ = taskOccurrence(t);
   const respId = taskResponsibleOf(t);
   const resp = memberName(respId) || t.assignee_name || (respId===me?.id ? myDisplayName() : null);
   const cor = respId ? memberColor(respId) : colorOf(resp || t.title);
-  return `<div class="mini ${t.done?"taskdone":""}"><button class="small ${t.done?"":"sec"}" onclick="toggleTask('${t.id}',${!t.done})" aria-label="${t.done?"Reabrir tarefa":"Marcar tarefa como feita"}">${t.done?"✅":"⬜"}</button>
+  return `<div class="mini ${occ.done?"taskdone":""}"><button class="small ${occ.done?"":"sec"}" onclick="toggleTask('${t.id}',${!occ.done},'${occ.date||""}')" aria-label="${occ.done?"Reabrir tarefa":"Marcar tarefa como feita"}">${occ.done?"✅":"⬜"}</button>
     <div class="avatar" style="width:40px;height:40px;font-size:16px;flex:0 0 40px;background:${cor}">${esc((resp||"?").trim()[0]?.toUpperCase()||"?")}</div>
-    <div class="grow"><b>${esc(t.title)}</b><small>${t.is_private?"🔒 Só você vê":(resp?"🎯 Responsável: <b>"+esc(resp)+"</b>":"")} • ${taskDueLabel(t)}${t.category?" • "+esc(t.category):""}</small></div>
-    <button class="sec small" onclick="editTask('${t.id}')">✏️ Editar</button><button class="del" onclick="delRow('family_tasks','${t.id}')">✕</button></div>`;
+    <div class="grow"><b>${esc(t.title)}</b><small>${t.is_private?"🔒 Só você vê":(resp?"🎯 Responsável: <b>"+esc(resp)+"</b>":"")} • ${taskDueLabel(t)}${recurrenceLabel(t)?" • "+recurrenceLabel(t):""}${t.category?" • "+esc(t.category):""}</small></div>
+    <button class="sec small" onclick="editTask('${t.id}')">✏️ Editar</button><button class="del" onclick="delTask('${t.id}')">✕</button></div>`;
 }
 const calEvents = () => eventsCache.filter(canSeeEvent).filter(e => calFilter === "todos" || responsibleOf(e) === calFilter);
 function setCalFilter(uid){ calFilter = uid; renderCalendar(); }
@@ -1393,17 +1451,19 @@ function renderExtras(){
     <a href="https://www.google.com/maps?q=${l.lat},${l.lng}" target="_blank" rel="noopener">Abrir no mapa 📍</a></div></div>`).join("")
     || `<div class="empty">Ninguém compartilhando agora. Toque no botão quando chegar bem 🙏</div>`;
   // Tarefas: pendentes primeiro, por data; feitas no fim
-  const pend = tasksCache.filter(t=>!t.done).length, feitas = tasksCache.length - pend;
+  const pend = tasksCache.filter(t=>!taskOccurrence(t).done).length, feitas = tasksCache.length - pend;
   $("taskResumo").innerHTML = `<span>⏳ Pendentes: ${pend}</span><span>✅ Feitas: ${feitas}</span>`;
-  const ordenadas = tasksCache.slice().sort((a,b) =>
-    (a.done - b.done) || String(a.due_date||"9999").localeCompare(String(b.due_date||"9999")) ||
-    new Date(a.created_at||0) - new Date(b.created_at||0));
+  const ordenadas = tasksCache.slice().sort((a,b) => {
+    const oa = taskOccurrence(a), ob = taskOccurrence(b);
+    return (oa.done - ob.done) || String(oa.date||"9999").localeCompare(String(ob.date||"9999")) ||
+      new Date(a.created_at||0) - new Date(b.created_at||0);
+  });
   $("taskList").innerHTML = ordenadas.length ? ordenadas.map(taskCard).join("")
     : `<div class="empty">Nenhuma tarefa ainda. Adicione a primeira acima ☝️</div>`;
   if (!$("taskDue").value) $("taskDue").value = hojeLocal;
   // Tarefas de hoje (e atrasadas pendentes) na tela Hoje
   const hojeIso = hojeLocal;
-  const deHoje = ordenadas.filter(t => t.due_date && String(t.due_date).slice(0,10) <= hojeIso && (!t.done || String(t.due_date).slice(0,10) === hojeIso));
+  const deHoje = ordenadas.filter(t => { const o = taskOccurrence(t); return o.date && o.date <= hojeIso; });
   const elHoje = $("taskHoje");
   if (elHoje) elHoje.innerHTML = deHoje.length ? deHoje.map(taskCard).join("")
     : `<div class="empty">Nenhuma tarefa para hoje 🎉</div>`;
@@ -1471,30 +1531,58 @@ async function addTask(){
   if (editing?.is_private && editing.created_by !== me.id) return alert("Tarefa privada só o dono edita.");
   const respFinal = privado ? (editing?.created_by || me.id) : respId;
   const respNomeFinal = memberName(respFinal) || (respFinal===me.id ? myDisplayName() : respNome);
+  const recurrence = $("taskRecurrence")?.value || "none";
+  const recurrenceDays = recurrence === "weekdays"
+    ? [...document.querySelectorAll(".taskWd:checked")].map(c=>Number(c.value)) : null;
+  if (recurrence === "weekdays" && !recurrenceDays.length) return alert("Escolha pelo menos um dia da semana (ex.: seg, qua e sex).");
+  if (recurrence !== "none" && !$("taskDue").value) return alert("Escolha a data de início da tarefa que repete.");
   let payload = editing ? {title:$("taskTitle").value.trim(), category:$("taskCat").value, assignee_name:respNomeFinal,
-      due_date:$("taskDue").value || null, responsible_id:respFinal, is_private:privado}
+      due_date:$("taskDue").value || null, responsible_id:respFinal, is_private:privado,
+      recurrence, recurrence_days:recurrenceDays}
     : {family_id:family.id, title:$("taskTitle").value.trim(),
       category:$("taskCat").value, assignee_name:respNomeFinal,
       due_date:$("taskDue").value || null, created_by:me.id,
-      responsible_id:respFinal, is_private:privado};
+      responsible_id:respFinal, is_private:privado,
+      recurrence, recurrence_days:recurrenceDays};
   const saveTask = () => editing ? sb.from("family_tasks").update(payload).eq("id", editing.id) : sb.from("family_tasks").insert(payload);
   let {error} = await saveTask();
   // Coluna nova ainda não criada: tira só o campo que falta e tenta de novo.
-  for (let i=0; error && i<2; i++){
+  for (let i=0; error && i<4; i++){
     const msg = error.message + " " + (error.code||"");
-    if (/is_private/i.test(msg) && "is_private" in payload) delete payload.is_private;
+    if (/recurrence/i.test(msg) && "recurrence" in payload) { delete payload.recurrence; delete payload.recurrence_days; }
+    else if (/is_private/i.test(msg) && "is_private" in payload) delete payload.is_private;
     else if (/responsible_id/i.test(msg) && "responsible_id" in payload) delete payload.responsible_id;
-    else if (/PGRST204|42703/i.test(msg)) { delete payload.is_private; delete payload.responsible_id; }
+    else if (/PGRST204|42703/i.test(msg)) { delete payload.is_private; delete payload.responsible_id; delete payload.recurrence; delete payload.recurrence_days; }
     else break;
     ({error} = await saveTask());
   }
   if (error) return (privado && editing && editing.created_by !== me.id) ? alert("Só quem criou pode deixar esta tarefa privada (Só eu).") : sqlHint(error);
-  if (privado && !("is_private" in payload)) alert("Tarefa salva, mas o Só eu só vale depois de rodar o SQL tarefas-responsavel-31dez no Supabase. Até lá a família pode ver.");
+  if (recurrence !== "none" && !("recurrence" in payload)) alert("Tarefa salva uma vez só: a repetição só vale depois de rodar o SQL tarefas-recorrentes-31dez no Supabase.");
+  else if (privado && !("is_private" in payload)) alert("Tarefa salva, mas o Só eu só vale depois de rodar o SQL tarefas-responsavel-31dez no Supabase. Até lá a família pode ver.");
   else if (!privado && respId !== me.id && !("responsible_id" in payload)) alert("Tarefa salva com o nome do responsável, mas o vínculo só grava depois de rodar o SQL tarefas-responsavel-31dez no Supabase.");
   cancelEditTask(); load();
 }
-async function toggleTask(id, done){
+async function toggleTask(id, done, occDate){
+  const t = tasksCache.find(x=>x.id===id);
+  if (t && isRecurring(t) && occDate){
+    // Feita só neste dia: os próximos dias da série continuam.
+    const feitas = new Set((t.done_dates||[]).map(x=>String(x).slice(0,10)));
+    if (done) feitas.add(occDate); else feitas.delete(occDate);
+    const {error} = await sb.from("family_tasks").update({done_dates:[...feitas]}).eq("id", id);
+    if (error) return alert("Para marcar a tarefa que repete, rode o SQL tarefas-recorrentes-31dez no Supabase.");
+    load(); return;
+  }
   const {error} = await sb.from("family_tasks").update({done}).eq("id", id);
+  if (error) return sqlHint(error);
+  load();
+}
+async function delTask(id){
+  const t = tasksCache.find(x=>x.id===id);
+  const msg = t && isRecurring(t)
+    ? `Excluir a série inteira "${t.title}"? Todas as repetições (${recurrenceLabel(t)}) somem.`
+    : "Excluir esta tarefa?";
+  if (!confirm(msg)) return;
+  const {error} = await sb.from("family_tasks").delete().eq("id", id);
   if (error) return sqlHint(error);
   load();
 }
