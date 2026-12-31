@@ -47,7 +47,16 @@ button.linklike{background:transparent;box-shadow:none;color:var(--vio);padding:
 .member small{color:var(--mut);font-size:11px}
 /* hoje */
 .stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
-.stat{border-radius:18px;padding:14px 10px;text-align:center;color:#fff}
+.stat{border-radius:18px;padding:14px 10px;text-align:center;color:#fff;border:0;width:100%;cursor:pointer;min-height:84px;box-shadow:none}
+.quickacts{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.quickacts button{min-height:76px;font-size:15px;display:grid;place-items:center;gap:2px;padding:12px 4px}
+.quickacts .ic{font-size:28px;line-height:1}
+.daynav{display:flex;align-items:center;gap:8px;margin:10px 0}
+.daynav button{min-height:52px;padding:10px 14px}
+.daynav .daylabel{flex:1;text-align:center;font-weight:800;font-size:16px;text-transform:capitalize}
+.fchips{display:flex;gap:7px;flex-wrap:wrap;margin:8px 0}
+.fchip{padding:11px 14px;min-height:48px;border-radius:999px;background:#efeafd;color:#4c1d95;box-shadow:none;font-size:14px}
+.fchip.on{background:linear-gradient(135deg,#38bdf8,#7c3aed);color:#fff}
 .stat b{font-size:26px;display:block}.stat span{font-size:12px;font-weight:700;opacity:.92}
 .s-amber{background:linear-gradient(135deg,#f59e0b,#d97706)}.s-green{background:linear-gradient(135deg,#22c55e,#15803d)}.s-red{background:linear-gradient(135deg,#ef4444,#b91c1c)}
 .ev{display:flex;gap:12px;align-items:flex-start;padding:12px;border-radius:16px;margin:8px 0;color:#fff;box-shadow:0 8px 18px #0002}
@@ -70,15 +79,16 @@ button.linklike{background:transparent;box-shadow:none;color:var(--vio);padding:
 .resumo span{background:#f1eefe;padding:7px 12px;border-radius:999px;font-size:13px;font-weight:700}
 ul{list-style:none;padding:0;margin:0}
 li.item{padding:13px 12px;border:1.5px solid var(--line);border-radius:18px;margin:9px 0;background:#fff}
-li.item .nome{font-size:17px;font-weight:700}
+li.item .nome{font-size:18px;font-weight:800}
 li.item.comprado{background:#f0fdf4;border-color:#bbf7d0}
 li.item.comprado .nome{text-decoration:line-through;opacity:.55}
 li.item.nao_achei{background:#fef2f2;border-color:#fecaca}
 li.item.nao_achei .nome{color:#b91c1c}
-.quem{font-size:12.5px;color:var(--mut);margin-top:7px;display:flex;align-items:center;gap:6px}
+.quem{font-size:14px;font-weight:600;color:var(--mut);margin-top:7px;display:flex;align-items:center;gap:6px}
 .quem i{width:20px;height:20px;border-radius:50%;display:inline-grid;place-items:center;color:#fff;font-size:11px;font-weight:800;font-style:normal}
 .sts{display:flex;gap:6px;margin-top:9px}
-button.st{flex:1;padding:9px 4px;font-size:13px;border-radius:11px;background:#f1f0f8;color:var(--mut);box-shadow:none}
+button.st{flex:1;min-height:54px;padding:10px 4px;font-size:14.5px;border-radius:14px;background:#f1f0f8;color:#4a4568;box-shadow:none;border:2px solid transparent}
+button.st.on-falta,button.st.on-comprado,button.st.on-nao_achei{border-color:#19133533;box-shadow:0 6px 14px #0002;font-size:15px}
 button.st.on-falta{background:#f59e0b;color:#fff}
 button.st.on-comprado{background:#22c55e;color:#fff}
 button.st.on-nao_achei{background:#ef4444;color:#fff}
@@ -108,7 +118,7 @@ button.small{padding:9px 12px;font-size:13px}
 .bar i{display:block;height:100%;background:linear-gradient(90deg,#22c55e,#f59e0b);border-radius:99px}
 .balance{background:linear-gradient(135deg,#2563eb,#1d4ed8);color:#fff;border-radius:20px;padding:18px}
 .balance b{font-size:32px;display:block}.balance small{opacity:.88}
-.cathead{font-weight:800;margin:16px 2px 4px;color:#4c1d95}
+.cathead{font-weight:800;margin:18px 2px 4px;color:#4c1d95;font-size:15px;list-style:none}
 .taskdone b{text-decoration:line-through;opacity:.55}
 .mealday{border-left:5px solid var(--vio);padding:4px 0 4px 12px;margin:12px 0}
 .mealday>b{text-transform:capitalize}
@@ -116,8 +126,8 @@ button.small{padding:9px 12px;font-size:13px}
 .moregrid button{padding:16px 10px;font-size:15px}
 nav.tabs{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(10px + env(safe-area-inset-bottom));width:min(680px,calc(100% - 20px));
 display:grid;grid-template-columns:repeat(5,1fr);gap:4px;background:rgba(20,14,52,.92);backdrop-filter:blur(14px);border:1px solid #ffffff2a;border-radius:22px;padding:7px;box-shadow:0 20px 44px #0009;z-index:50}
-nav.tabs button{background:transparent;color:#cfc9ee;box-shadow:none;padding:9px 2px;border-radius:16px;font-size:12.5px;display:grid;gap:1px;place-items:center}
-nav.tabs button .ic{font-size:20px;line-height:1}
+nav.tabs button{background:transparent;color:#e6e1ff;box-shadow:none;padding:10px 2px;min-height:64px;border-radius:16px;font-size:13px;font-weight:700;display:grid;gap:2px;place-items:center}
+nav.tabs button .ic{font-size:26px;line-height:1}
 nav.tabs button.on{background:linear-gradient(135deg,#38bdf8,#7c3aed);color:#fff}
 .planbox{border-radius:18px;padding:15px;background:linear-gradient(135deg,#1e1b4b,#312e81);color:#fff}
 .install-help{border:2px solid #c4b5fd;background:linear-gradient(180deg,#fff,#f6f2ff)}
@@ -178,12 +188,18 @@ section.tab{display:none}section.tab.on{display:block;animation:fade .22s ease}
   <section class="tab on" id="tab-hoje">
     <div class="card"><h3 id="ola">Olá 👋</h3><p class="sub" id="famInfo">Crie ou entre numa família na aba Família.</p>
       <div class="members" id="membersHoje"></div></div>
+    <div class="card"><h3>⚡ O que você quer fazer?</h3>
+      <div class="quickacts">
+        <button onclick="quickAddItem()"><span class="ic">🛒</span>Adicionar item</button>
+        <button class="sec" onclick="quickEvent()"><span class="ic">📅</span>Novo evento</button>
+        <button class="sec" onclick="quickAlerts()"><span class="ic">🔔</span>Alertas</button>
+      </div></div>
     <div class="card"><h3>🛒 Compras de hoje</h3><p class="sub">Atualiza na hora para todo mundo.</p>
       <div class="stats" id="statsHoje"></div>
-      <button class="wide sec" style="margin-top:12px" onclick="goTab('lista')">Abrir lista de compras</button></div>
+      <button class="wide" style="margin-top:12px;min-height:56px;font-size:16px" onclick="goTab('lista')">🛒 Abrir lista de hoje</button></div>
     <div class="card"><h3>📅 Eventos de hoje</h3><div id="evHoje"></div>
       <button class="wide sec" style="margin-top:10px" onclick="goTab('cal')">Ver calendário</button></div>
-    <div class="card"><h3>🔔 Últimos alertas</h3><div id="msgHoje"></div></div>
+    <div class="card" id="alertasCard"><h3>🔔 Últimos alertas</h3><div id="msgHoje"></div></div>
     <div class="card"><h3>✨ Mais da família</h3><p class="sub" id="maisResumo">Documentos, localização, gastos, tarefas e refeições.</p>
       <div class="moregrid">
         <button class="sec" onclick="goMais('docs')">📁 Documentos</button>
@@ -211,13 +227,20 @@ section.tab{display:none}section.tab.on{display:block;animation:fade .22s ease}
   </section>
 
   <section class="tab" id="tab-lista">
-    <div class="card"><h3>🛒 Lista de compras</h3>
-      <p class="sub">Todo mundo no mercado marca ao mesmo tempo: o que comprou, o que não achou e o que ainda falta — com o nome de quem marcou.</p>
+    <div class="card"><h3>🛒 Lista de compras do dia</h3>
+      <p class="sub">Só os itens adicionados neste dia. Toque em Falta, Comprado ou Não achei — todo mundo vê na hora, com o nome de quem marcou.</p>
+      <div class="daynav">
+        <button class="ghost" onclick="moveListaDay(-1)" aria-label="Dia anterior">‹</button>
+        <div class="daylabel" id="listaDayLabel">Hoje</div>
+        <button class="ghost" id="listaNextDay" onclick="moveListaDay(1)" aria-label="Próximo dia">›</button>
+        <button class="sec" id="listaAllBtn" onclick="toggleListaAll()">Todos</button>
+      </div>
       <div class="resumo" id="resumo"></div>
+      <div class="fchips" id="listaFilters"></div>
       <div class="stack">
-        <div class="row"><input id="item" placeholder="Item (ex.: Leite)"><input id="qty" placeholder="Qtd" style="flex:0 0 92px"></div>
+        <div class="row"><input id="item" placeholder="O que falta comprar? (ex.: Leite)" enterkeyhint="done" onkeydown="if(event.key==='Enter')addItem()"><input id="qty" placeholder="Qtd" style="flex:0 0 92px"></div>
         <select id="itemCat"><option>Outros</option><option>Frutas e verduras</option><option>Laticínios</option><option>Padaria</option><option>Carnes</option><option>Bebidas</option><option>Limpeza</option><option>Higiene</option></select>
-        <button class="wide" onclick="addItem()">Adicionar item</button>
+        <button class="wide" style="min-height:58px;font-size:17px" onclick="addItem()">➕ Adicionar na lista de hoje</button>
       </div>
       <ul id="items"></ul></div>
     <div class="card"><h3>💬 Mensagens e alertas</h3>
@@ -384,6 +407,16 @@ let family = null, me = null, channel = null, channel2 = null;
 let itemsCache = [], eventsCache = [], membersCache = [], msgsCache = [];
 let docsCache = [], locCache = [], expCache = [], tasksCache = [], mealsCache = [];
 let docFolderSel = "Todas";
+let listaDayOffset = 0, listaShowAll = false, listaStatusFilter = "todos";
+const listaDay = () => { const d = new Date(); d.setDate(d.getDate() + listaDayOffset); return d; };
+const itemDay = i => i.created_at ? new Date(i.created_at) : null;
+const itemsOfDay = d => itemsCache.filter(i => { const c = itemDay(i); return c && sameDay(c, d); });
+function moveListaDay(n){ listaShowAll = false; listaDayOffset = Math.min(0, listaDayOffset + n); renderAll(); }
+function toggleListaAll(){ listaShowAll = !listaShowAll; renderAll(); }
+function setListaFilter(f){ listaStatusFilter = f; renderAll(); }
+function quickAddItem(){ listaShowAll = false; listaDayOffset = 0; goTab("lista"); setTimeout(() => $("item").focus(), 350); }
+function quickEvent(){ goTab("cal"); setTimeout(() => $("evTitle").focus(), 350); }
+function quickAlerts(){ $("alertasCard").scrollIntoView({behavior:"smooth"}); }
 let calCursor = new Date(); calCursor.setDate(1);
 let selectedDay = new Date();
 
@@ -1015,13 +1048,26 @@ function renderAll(){
     $("lockCard").style.display = "none";
   }
   renderMembers($("membersHoje")); renderMembers($("membersFam"));
-  const conta = s => itemsCache.filter(i => (i.status || (i.done ? "comprado" : "falta")) === s).length;
+  const stOf = i => i.status || (i.done ? "comprado" : "falta");
+  const itemsHoje = itemsOfDay(new Date());
+  const contaHoje = s => itemsHoje.filter(i => stOf(i) === s).length;
   $("statsHoje").innerHTML =
-    `<div class="stat s-amber"><b>${conta("falta")}</b><span>🛒 Falta</span></div>` +
-    `<div class="stat s-green"><b>${conta("comprado")}</b><span>✅ Comprado</span></div>` +
-    `<div class="stat s-red"><b>${conta("nao_achei")}</b><span>❌ Não achei</span></div>`;
+    `<button class="stat s-amber" onclick="quickAddItem()"><b>${contaHoje("falta")}</b><span>🛒 Falta hoje</span></button>` +
+    `<button class="stat s-green" onclick="goTab('lista')"><b>${contaHoje("comprado")}</b><span>✅ Comprado</span></button>` +
+    `<button class="stat s-red" onclick="goTab('lista')"><b>${contaHoje("nao_achei")}</b><span>❌ Não achei</span></button>`;
+  const diaSel = listaDay();
+  const itemsDia = listaShowAll ? itemsCache : itemsOfDay(diaSel);
+  const conta = s => itemsDia.filter(i => stOf(i) === s).length;
+  $("listaDayLabel").textContent = listaShowAll ? "Todos os dias"
+    : listaDayOffset === 0 ? "Hoje • " + diaSel.toLocaleDateString("pt-BR",{day:"2-digit",month:"short"})
+    : diaSel.toLocaleDateString("pt-BR",{weekday:"short",day:"2-digit",month:"short"});
+  $("listaNextDay").disabled = listaDayOffset >= 0;
+  $("listaNextDay").style.opacity = listaDayOffset >= 0 ? .35 : 1;
+  $("listaAllBtn").textContent = listaShowAll ? "Só hoje" : "Todos";
   $("resumo").innerHTML =
     `<span>🛒 Falta: ${conta("falta")}</span><span>✅ Comprado: ${conta("comprado")}</span><span>❌ Não achei: ${conta("nao_achei")}</span>`;
+  $("listaFilters").innerHTML = [["todos","Tudo"],["falta","🛒 Falta"],["comprado","✅ Comprado"],["nao_achei","❌ Não achei"]]
+    .map(([f,l]) => `<button class="fchip ${listaStatusFilter===f?"on":""}" onclick="setListaFilter('${f}')">${l}</button>`).join("");
   const hoje = new Date();
   const evH = eventsCache.filter(e=>sameDay(new Date(e.starts_at), hoje));
   $("evHoje").innerHTML = evH.map(evCard).join("") || `<div class="empty">Nenhum evento hoje 🎉</div>`;
@@ -1034,13 +1080,17 @@ function renderAll(){
     const quem = i.marked_by_name
       ? `<div class="quem"><i style="background:${colorOf(i.marked_by||i.marked_by_name)}">${esc(i.marked_by_name.trim()[0]?.toUpperCase()||"?")}</i>${esc(i.marked_by_name)} ${STATUS[st].verbo}${i.marked_at ? " • " + new Date(i.marked_at).toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit"}) : ""}</div>` : "";
     const botoes = Object.keys(STATUS).map(s =>
-      `<button class="st ${st === s ? "on-" + s : ""}" onclick="setStatus('${i.id}','${s}')">${STATUS[s].label}</button>`).join("");
+      `<button class="st ${st === s ? "on-" + s : ""}" aria-pressed="${st === s}" onclick="setStatus('${i.id}','${s}')">${st === s ? "✓ " : ""}${STATUS[s].label}</button>`).join("");
     return `<li class="item ${st}"><span class="nome">${esc(i.name)}${i.qty ? " · " + esc(i.qty) : ""}</span><div class="sts">${botoes}</div>${quem}</li>`;
   };
-  const cats = [...new Set(itemsCache.map(i => i.category || "Outros"))];
-  $("items").innerHTML = itemsCache.length
-    ? cats.map(c => `<li class="cathead">${esc(c)}</li>` + itemsCache.filter(i => (i.category || "Outros") === c).map(itemHtml).join("")).join("")
-    : `<li class="empty">Nenhum item ainda. Adicione o primeiro ☝️</li>`;
+  const ordem = {falta:0, nao_achei:1, comprado:2};
+  const visiveis = itemsDia
+    .filter(i => listaStatusFilter === "todos" || stOf(i) === listaStatusFilter)
+    .slice().sort((a,b) => ordem[stOf(a)] - ordem[stOf(b)] || new Date(a.created_at||0) - new Date(b.created_at||0));
+  const cats = [...new Set(visiveis.map(i => i.category || "Outros"))];
+  $("items").innerHTML = visiveis.length
+    ? cats.map(c => `<li class="cathead">${esc(c)} (${visiveis.filter(i => (i.category || "Outros") === c).length})</li>` + visiveis.filter(i => (i.category || "Outros") === c).map(itemHtml).join("")).join("")
+    : `<li class="empty">${listaShowAll ? "Nenhum item ainda. Adicione o primeiro ☝️" : listaDayOffset === 0 ? "Nada na lista de hoje ainda. Adicione o primeiro item acima ☝️" : "Nenhum item neste dia."}</li>`;
   renderCalendar();
   renderExtras();
 }
@@ -1050,7 +1100,7 @@ async function addItem(){
   let {error} = await sb.from("shopping_items").insert({family_id:family.id, name:$("item").value.trim(), qty:$("qty").value, category:$("itemCat").value, status:"falta", created_by:me.id});
   if (error) ({error} = await sb.from("shopping_items").insert({family_id:family.id, name:$("item").value.trim(), qty:$("qty").value, status:"falta", created_by:me.id}));
   if (error) return alert(error.message);
-  $("item").value = ""; $("qty").value = ""; load();
+  $("item").value = ""; $("qty").value = ""; listaShowAll = false; listaDayOffset = 0; listaStatusFilter = "todos"; load();
 }
 async function setStatus(id, status){
   const {data:item, error} = await sb.from("shopping_items")
