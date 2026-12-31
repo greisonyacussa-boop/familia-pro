@@ -199,7 +199,8 @@ section.tab{display:none}section.tab.on{display:block;animation:fade .22s ease}
       <button class="wide" style="margin-top:12px;min-height:56px;font-size:16px" onclick="goTab('lista')">🛒 Abrir lista de hoje</button></div>
     <div class="card"><h3>📅 Eventos de hoje</h3><div id="evHoje"></div>
       <button class="wide sec" style="margin-top:10px" onclick="goTab('cal')">Ver calendário</button></div>
-    <div class="card" id="alertasCard"><h3>🔔 Últimos alertas</h3><div id="msgHoje"></div></div>
+    <div class="card" id="alertasCard"><h3>🔔 Alertas de hoje</h3><div id="msgHoje"></div>
+      <button class="wide sec" style="margin-top:10px;min-height:52px" onclick="goTab('lista')">💬 Ver mensagens de hoje</button></div>
     <div class="card"><h3>✨ Mais da família</h3><p class="sub" id="maisResumo">Documentos, localização, gastos, tarefas e refeições.</p>
       <div class="moregrid">
         <button class="sec" onclick="goMais('docs')">📁 Documentos</button>
@@ -236,6 +237,7 @@ section.tab{display:none}section.tab.on{display:block;animation:fade .22s ease}
         <button class="sec" id="listaAllBtn" onclick="toggleListaAll()">Todos</button>
       </div>
       <div class="resumo" id="resumo"></div>
+      <div id="shareBox"></div>
       <div class="fchips" id="listaFilters"></div>
       <div class="stack">
         <div class="row"><input id="item" placeholder="O que falta comprar? (ex.: Leite)" enterkeyhint="done" onkeydown="if(event.key==='Enter')addItem()"><input id="qty" placeholder="Qtd" style="flex:0 0 92px"></div>
@@ -244,6 +246,11 @@ section.tab{display:none}section.tab.on{display:block;animation:fade .22s ease}
       </div>
       <ul id="items"></ul></div>
     <div class="card"><h3>💬 Mensagens e alertas</h3>
+      <p class="sub" id="msgsSub">Mostrando só as mensagens de hoje. As antigas ficam no histórico.</p>
+      <div class="daynav">
+        <div class="daylabel" id="msgsDayLabel">Hoje</div>
+        <button class="sec" id="msgsAllBtn" onclick="toggleMsgsAll()">Ver histórico</button>
+      </div>
       <div class="stack">
         <input id="msgBody" placeholder="Ex.: Não achei o leite, pega outro?">
         <button class="wide" onclick="sendMessage()">Enviar para a família</button>
@@ -408,6 +415,23 @@ let itemsCache = [], eventsCache = [], membersCache = [], msgsCache = [];
 let docsCache = [], locCache = [], expCache = [], tasksCache = [], mealsCache = [];
 let docFolderSel = "Todas";
 let listaDayOffset = 0, listaShowAll = false, listaStatusFilter = "todos";
+let msgsShowAll = false;
+// Compartilhar lista por pessoa: só ativa depois da migration
+// supabase/compartilhar-lista-31dez.sql (coluna shared_with + RLS).
+// Antes disso o seletor fica desativado — privacidade só no cliente
+// não é privacidade real, então nada é prometido sem o banco.
+let shareReady = false, shareMode = "todos", shareSel = new Set();
+function setShareMode(m){ shareMode = m; if (m !== "pessoas") shareSel.clear(); renderAll(); }
+function toggleShareMember(uid){
+  shareMode = "pessoas";
+  shareSel.has(uid) ? shareSel.delete(uid) : shareSel.add(uid);
+  if (!shareSel.size) shareMode = "todos";
+  renderAll();
+}
+const canSeeItem = i => !Array.isArray(i.shared_with) || !me
+  || i.created_by === me.id || i.shared_with.includes(me.id);
+const msgsOfDay = d => msgsCache.filter(m => m.created_at && sameDay(new Date(m.created_at), d));
+function toggleMsgsAll(){ msgsShowAll = !msgsShowAll; renderAll(); }
 const listaDay = () => { const d = new Date(); d.setDate(d.getDate() + listaDayOffset); return d; };
 const itemDay = i => i.created_at ? new Date(i.created_at) : null;
 const itemsOfDay = d => itemsCache.filter(i => { const c = itemDay(i); return c && sameDay(c, d); });
@@ -979,8 +1003,15 @@ async function load(){
     sb.from("family_members").select("*").eq("family_id", family.id),
     sb.from("family_messages").select("*").eq("family_id", family.id).order("created_at",{ascending:false}).limit(50)
   ]);
-  itemsCache = it.data || []; eventsCache = ev.data || [];
-  membersCache = mb.data || []; msgsCache = ms.data || [];
+  itemsCache = (it.data || []).filter(canSeeItem); eventsCache = ev.data || [];
+  membersCache = mb.data || [];
+  // Mensagem de item que não posso ver não aparece (defesa extra além da RLS).
+  const visibleIds = new Set(itemsCache.map(i => i.id));
+  msgsCache = (ms.data || []).filter(m => !m.item_id || visibleIds.has(m.item_id));
+  if (!shareReady) {
+    const probe = await sb.from("shopping_items").select("shared_with").limit(1);
+    shareReady = !probe.error;
+  }
   const extra = await Promise.all([
     sb.from("family_documents").select("*").eq("family_id", family.id).order("created_at",{ascending:false}),
     sb.from("family_locations").select("*").eq("family_id", family.id).eq("sharing", true).order("updated_at",{ascending:false}),
@@ -1068,20 +1099,41 @@ function renderAll(){
     `<span>🛒 Falta: ${conta("falta")}</span><span>✅ Comprado: ${conta("comprado")}</span><span>❌ Não achei: ${conta("nao_achei")}</span>`;
   $("listaFilters").innerHTML = [["todos","Tudo"],["falta","🛒 Falta"],["comprado","✅ Comprado"],["nao_achei","❌ Não achei"]]
     .map(([f,l]) => `<button class="fchip ${listaStatusFilter===f?"on":""}" onclick="setListaFilter('${f}')">${l}</button>`).join("");
+  const outros = membersCache.filter(m => !me || m.user_id !== me.id);
+  $("shareBox").innerHTML = !shareReady
+    ? `<p class="sub" style="margin:8px 0">👥 Compartilhar com pessoas específicas ou só você: falta rodar o SQL <b>compartilhar-lista-31dez</b> no Supabase. Por enquanto a lista é da família toda.</p>`
+    : `<p class="sub" style="margin:8px 0 0"><b>Quem vê os itens novos?</b></p>
+       <div class="fchips">
+         <button class="fchip ${shareMode==="todos"?"on":""}" onclick="setShareMode('todos')">👨‍👩‍👧 Toda a família</button>
+         <button class="fchip ${shareMode==="so-eu"?"on":""}" onclick="setShareMode('so-eu')">🔒 Só eu</button>
+         ${outros.map(m => `<button class="fchip ${shareSel.has(m.user_id)?"on":""}" onclick="toggleShareMember('${m.user_id}')">${shareSel.has(m.user_id)?"✓ ":""}${esc(m.display_name || "Membro")}</button>`).join("")}
+       </div>`;
   const hoje = new Date();
   const evH = eventsCache.filter(e=>sameDay(new Date(e.starts_at), hoje));
   $("evHoje").innerHTML = evH.map(evCard).join("") || `<div class="empty">Nenhum evento hoje 🎉</div>`;
   const msgHtml = m => `<div class="msg ${esc(m.kind)}"><div>${esc(m.body)}</div>
     <div class="meta">${esc(m.author_name || "Família")} • ${new Date(m.created_at).toLocaleString("pt-BR",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"})}</div></div>`;
-  $("messages").innerHTML = msgsCache.map(msgHtml).join("") || `<div class="empty">Nenhuma mensagem ainda.</div>`;
-  $("msgHoje").innerHTML = msgsCache.slice(0,3).map(msgHtml).join("") || `<div class="empty">Nenhum alerta ainda.</div>`;
+  const msgsHoje = msgsOfDay(hoje);
+  const msgsVisiveis = msgsShowAll ? msgsCache : msgsHoje;
+  $("msgsDayLabel").textContent = msgsShowAll ? "Histórico"
+    : "Hoje • " + hoje.toLocaleDateString("pt-BR",{day:"2-digit",month:"short"});
+  $("msgsAllBtn").textContent = msgsShowAll ? "Só hoje" : "Ver histórico";
+  $("msgsSub").textContent = msgsShowAll
+    ? "Histórico completo (últimas 50 mensagens). Toque em Só hoje para voltar."
+    : "Mostrando só as mensagens de hoje. As antigas ficam no histórico.";
+  $("messages").innerHTML = msgsVisiveis.map(msgHtml).join("")
+    || `<div class="empty">${msgsShowAll ? "Nenhuma mensagem ainda." : "Nenhuma mensagem hoje ainda. Envie a primeira acima ☝️"}</div>`;
+  $("msgHoje").innerHTML = msgsHoje.slice(0,3).map(msgHtml).join("") || `<div class="empty">Nenhum alerta hoje ainda.</div>`;
   const itemHtml = i => {
     const st = i.status || (i.done ? "comprado" : "falta");
     const quem = i.marked_by_name
       ? `<div class="quem"><i style="background:${colorOf(i.marked_by||i.marked_by_name)}">${esc(i.marked_by_name.trim()[0]?.toUpperCase()||"?")}</i>${esc(i.marked_by_name)} ${STATUS[st].verbo}${i.marked_at ? " • " + new Date(i.marked_at).toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit"}) : ""}</div>` : "";
     const botoes = Object.keys(STATUS).map(s =>
       `<button class="st ${st === s ? "on-" + s : ""}" aria-pressed="${st === s}" onclick="setStatus('${i.id}','${s}')">${st === s ? "✓ " : ""}${STATUS[s].label}</button>`).join("");
-    return `<li class="item ${st}"><span class="nome">${esc(i.name)}${i.qty ? " · " + esc(i.qty) : ""}</span><div class="sts">${botoes}</div>${quem}</li>`;
+    const shareBadge = !Array.isArray(i.shared_with) ? ""
+      : i.shared_with.length <= 1 ? `<div class="quem">🔒 Só você vê</div>`
+      : `<div class="quem">👥 ${esc(i.shared_with.map(uid => uid === me?.id ? "você" : (memberName(uid) || "membro")).join(", "))}</div>`;
+    return `<li class="item ${st}"><span class="nome">${esc(i.name)}${i.qty ? " · " + esc(i.qty) : ""}</span><div class="sts">${botoes}</div>${quem}${shareBadge}</li>`;
   };
   const ordem = {falta:0, nao_achei:1, comprado:2};
   const visiveis = itemsDia
@@ -1097,8 +1149,13 @@ function renderAll(){
 async function addItem(){
   if (!family) return alert("Crie ou entre numa família primeiro (aba Família).");
   if (!$("item").value.trim()) return;
-  let {error} = await sb.from("shopping_items").insert({family_id:family.id, name:$("item").value.trim(), qty:$("qty").value, category:$("itemCat").value, status:"falta", created_by:me.id});
-  if (error) ({error} = await sb.from("shopping_items").insert({family_id:family.id, name:$("item").value.trim(), qty:$("qty").value, status:"falta", created_by:me.id}));
+  const shared_with = !shareReady || shareMode === "todos" ? null
+    : shareMode === "so-eu" ? [me.id]
+    : [me.id, ...shareSel];
+  const base = {family_id:family.id, name:$("item").value.trim(), qty:$("qty").value, status:"falta", created_by:me.id};
+  if (shareReady) base.shared_with = shared_with;
+  let {error} = await sb.from("shopping_items").insert({...base, category:$("itemCat").value});
+  if (error) ({error} = await sb.from("shopping_items").insert(base));
   if (error) return alert(error.message);
   $("item").value = ""; $("qty").value = ""; listaShowAll = false; listaDayOffset = 0; listaStatusFilter = "todos"; load();
 }
@@ -1121,8 +1178,8 @@ async function postMessage(body, kind = "mensagem", itemId = null){
   if (error) { alert(error.message); return; }
   // Realtime continua funcionando; a fila do banco dispara o push após gravar a mensagem.
 }
-async function sendMessage(){ await postMessage($("msgBody").value, "mensagem"); $("msgBody").value = ""; load(); }
-async function quickAlert(texto){ await postMessage(texto, "alerta"); load(); }
+async function sendMessage(){ await postMessage($("msgBody").value, "mensagem"); $("msgBody").value = ""; msgsShowAll = false; load(); }
+async function quickAlert(texto){ await postMessage(texto, "alerta"); msgsShowAll = false; load(); }
 async function addEvent(){
   if (!family) return alert("Crie ou entre numa família primeiro (aba Família).");
   if (!$("evTitle").value.trim() || !$("evDate").value) return alert("Preencha evento e data/hora.");
