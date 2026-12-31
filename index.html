@@ -230,7 +230,7 @@ section.tab{display:none}section.tab.on{display:block;animation:fade .22s ease}
       <div class="grid" id="calGrid"></div>
     </div>
     <div class="card"><h3 id="selTitle">Eventos</h3><div id="evSel"></div></div>
-    <div class="card"><h3>➕ Novo evento</h3><p class="sub">Escola, médico, aniversário, compromisso — cada pessoa com sua cor.</p>
+    <div class="card" id="evFormCard"><h3 id="evFormTitle">➕ Novo evento</h3><p class="sub">Escola, médico, aniversário, compromisso — cada pessoa com sua cor.</p>
       <div class="stack">
         <input id="evTitle" placeholder="Evento (ex.: Levar Tom para a escola)">
         <input id="evDate" type="datetime-local">
@@ -238,7 +238,7 @@ section.tab{display:none}section.tab.on{display:block;animation:fade .22s ease}
         <select id="evResponsible"></select>
         <label class="sub" for="evVisibility" style="margin:0">👀 Quem vê este evento?</label>
         <select id="evVisibility"><option value="familia">👨‍👩‍👧 Família toda</option><option value="privado">🔒 Só eu (rotina pessoal)</option></select>
-        <button class="wide" onclick="addEvent()">Adicionar ao calendário</button>
+        <button class="wide" id="evSubmit" onclick="addEvent()">Adicionar ao calendário</button><button class="wide sec" id="evCancel" style="display:none" onclick="cancelEditEvent()">Cancelar edição</button>
       </div></div>
   </section>
 
@@ -320,7 +320,7 @@ section.tab{display:none}section.tab.on{display:block;animation:fade .22s ease}
     </div>
 
     <div class="panel on" id="panel-tarefas">
-      <div class="card"><h3>✅ Tarefas da família</h3>
+      <div class="card" id="taskFormCard"><h3 id="taskFormTitle">✅ Tarefas da família</h3>
         <p class="sub">Missão com responsável e data: levar na escola, levar a mãe no médico, fazer a tarefa. Todo mundo vê quem ficou responsável.</p>
         <div class="resumo" id="taskResumo"></div>
         <div class="stack">
@@ -333,7 +333,7 @@ section.tab{display:none}section.tab.on{display:block;animation:fade .22s ease}
           <select id="taskResponsible"></select>
           <label class="sub" for="taskVisibility" style="margin:0">👀 Quem vê esta tarefa?</label>
           <select id="taskVisibility"><option value="familia">👨‍👩‍👧 Família toda</option><option value="privado">🔒 Só eu (rotina pessoal)</option></select>
-          <button class="wide" onclick="addTask()">Adicionar tarefa</button>
+          <button class="wide" id="taskSubmit" onclick="addTask()">Adicionar tarefa</button><button class="wide sec" id="taskCancel" style="display:none" onclick="cancelEditTask()">Cancelar edição</button>
         </div>
         <div id="taskList" style="margin-top:8px"></div></div>
     </div>
@@ -464,6 +464,12 @@ const eventColor = e => responsibleOf(e) ? memberColor(responsibleOf(e)) : color
 const canSeeEvent = e => !e.is_private || e.created_by === me?.id;
 const taskResponsibleOf = t => t.responsible_id || t.created_by;
 const canSeeTask = t => !t.is_private || t.created_by === me?.id;
+let editingEventId = null, editingTaskId = null;
+const localInputValue = iso => { const d=new Date(iso); const pad=n=>String(n).padStart(2,"0"); return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`; };
+function cancelEditEvent(){ editingEventId=null; $("evFormTitle").textContent="➕ Novo evento"; $("evSubmit").textContent="Adicionar ao calendário"; $("evCancel").style.display="none"; $("evTitle").value=""; $("evDate").value=""; $("evVisibility").value="familia"; if(me) $("evResponsible").value=me.id; }
+function editEvent(id){ const e=eventsCache.find(x=>x.id===id); if(!e) return; if(e.is_private && e.created_by!==me?.id) return alert("Evento privado só o dono edita."); editingEventId=id; goTab("cal"); $("evTitle").value=e.title||""; $("evDate").value=localInputValue(e.starts_at); $("evVisibility").value=e.is_private?"privado":"familia"; renderCalLegend(); $("evResponsible").value=responsibleOf(e)||me.id; $("evFormTitle").textContent="✏️ Editar evento"; $("evSubmit").textContent="Salvar alterações"; $("evCancel").style.display=""; $("evFormCard").scrollIntoView({behavior:"smooth"}); setTimeout(()=>$("evTitle").focus(),350); }
+function cancelEditTask(){ editingTaskId=null; $("taskFormTitle").textContent="✅ Tarefas da família"; $("taskSubmit").textContent="Adicionar tarefa"; $("taskCancel").style.display="none"; $("taskTitle").value=""; $("taskVisibility").value="familia"; if(me) $("taskResponsible").value=me.id; }
+function editTask(id){ const t=tasksCache.find(x=>x.id===id); if(!t) return; if(t.is_private && t.created_by!==me?.id) return alert("Tarefa privada só o dono edita."); editingTaskId=id; goMais("tarefas"); $("taskTitle").value=t.title||""; if(t.category) $("taskCat").value=t.category; $("taskDue").value=t.due_date?String(t.due_date).slice(0,10):""; $("taskVisibility").value=t.is_private?"privado":"familia"; renderCalLegend(); $("taskResponsible").value=taskResponsibleOf(t)||me.id; $("taskFormTitle").textContent="✏️ Editar tarefa"; $("taskSubmit").textContent="Salvar alterações"; $("taskCancel").style.display=""; $("taskFormCard").scrollIntoView({behavior:"smooth"}); setTimeout(()=>$("taskTitle").focus(),350); }
 const taskDueLabel = t => {
   if (!t.due_date) return "sem data";
   const hoje = new Date(); hoje.setHours(0,0,0,0);
@@ -479,7 +485,7 @@ function taskCard(t){
   return `<div class="mini ${t.done?"taskdone":""}"><button class="small ${t.done?"":"sec"}" onclick="toggleTask('${t.id}',${!t.done})" aria-label="${t.done?"Reabrir tarefa":"Marcar tarefa como feita"}">${t.done?"✅":"⬜"}</button>
     <div class="avatar" style="width:40px;height:40px;font-size:16px;flex:0 0 40px;background:${cor}">${esc((resp||"?").trim()[0]?.toUpperCase()||"?")}</div>
     <div class="grow"><b>${esc(t.title)}</b><small>${t.is_private?"🔒 Só você vê":(resp?"🎯 Responsável: <b>"+esc(resp)+"</b>":"")} • ${taskDueLabel(t)}${t.category?" • "+esc(t.category):""}</small></div>
-    <button class="del" onclick="delRow('family_tasks','${t.id}')">✕</button></div>`;
+    <button class="sec small" onclick="editTask('${t.id}')">✏️ Editar</button><button class="del" onclick="delRow('family_tasks','${t.id}')">✕</button></div>`;
 }
 const calEvents = () => eventsCache.filter(canSeeEvent).filter(e => calFilter === "todos" || responsibleOf(e) === calFilter);
 function setCalFilter(uid){ calFilter = uid; renderCalendar(); }
@@ -1114,7 +1120,7 @@ function evCard(e){
   const criador = e.created_by && e.created_by !== respId ? memberName(e.created_by) : null;
   return `<div class="ev" style="background:linear-gradient(135deg,${cor},${cor}cc)">
     <div class="hora">${d.toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit"})}</div>
-    <div><b>${esc(e.title)}</b><small>${d.toLocaleDateString("pt-BR",{weekday:"short",day:"2-digit",month:"short"})}${e.notes?" • "+esc(e.notes):""}</small>${e.is_private?`<small>🔒 Só você vê</small>`:(resp?`<small>🎯 Responsável: <b>${esc(resp)}</b></small>`:"")}${criador?`<small>Criado por ${esc(criador)}</small>`:""}</div></div>`;
+    <div><b>${esc(e.title)}</b><small>${d.toLocaleDateString("pt-BR",{weekday:"short",day:"2-digit",month:"short"})}${e.notes?" • "+esc(e.notes):""}</small>${e.is_private?`<small>🔒 Só você vê</small>`:(resp?`<small>🎯 Responsável: <b>${esc(resp)}</b></small>`:"")}${criador?`<small>Criado por ${esc(criador)}</small>`:""}</div><button class="sec small" style="margin-left:auto" onclick="editEvent('${e.id}')">✏️ Editar</button></div>`;
 }
 function renderCalendar(){
   renderCalLegend();
@@ -1339,9 +1345,14 @@ async function addEvent(){
   if (!$("evTitle").value.trim() || !$("evDate").value) return alert("Preencha evento e data/hora.");
   const privado = $("evVisibility")?.value === "privado";
   const respId = privado ? me.id : ($("evResponsible")?.value || me.id);
-  const base = {family_id:family.id, title:$("evTitle").value.trim(), starts_at:new Date($("evDate").value).toISOString(), created_by:me.id};
-  let payload = {...base, responsible_id:respId, is_private:privado};
-  let {error} = await sb.from("events").insert(payload);
+  const editing = editingEventId ? eventsCache.find(x=>x.id===editingEventId) : null;
+  if (editing?.is_private && editing.created_by !== me.id) return alert("Evento privado só o dono edita.");
+  const respFinal = privado ? (editing?.created_by || me.id) : respId;
+  const base = editing ? {title:$("evTitle").value.trim(), starts_at:new Date($("evDate").value).toISOString()}
+    : {family_id:family.id, title:$("evTitle").value.trim(), starts_at:new Date($("evDate").value).toISOString(), created_by:me.id};
+  let payload = {...base, responsible_id:respFinal, is_private:privado};
+  const saveEvent = () => editing ? sb.from("events").update(payload).eq("id", editing.id) : sb.from("events").insert(payload);
+  let {error} = await saveEvent();
   // Coluna nova ainda não criada: tira só o campo que falta e tenta de novo.
   for (let i=0; error && i<2; i++){
     const msg = error.message + " " + (error.code||"");
@@ -1349,13 +1360,13 @@ async function addEvent(){
     else if (/responsible_id/i.test(msg) && "responsible_id" in payload) delete payload.responsible_id;
     else if (/PGRST204|42703/i.test(msg)) { delete payload.is_private; delete payload.responsible_id; }
     else break;
-    ({error} = await sb.from("events").insert(payload));
+    ({error} = await saveEvent());
   }
-  if (error) return alert(error.message);
+  if (error) return alert(privado && editing && editing.created_by !== me.id ? "Só quem criou pode deixar este evento privado (Só eu)." : error.message);
   if (privado && !("is_private" in payload)) alert("Evento salvo, mas o Só eu só vale depois de rodar o SQL responsavel-evento-31dez no Supabase. Até lá a família pode ver.");
   else if (!privado && respId !== me.id && !("responsible_id" in payload)) alert("Evento salvo, mas o responsável só grava depois de rodar o SQL responsavel-evento-31dez no Supabase. Por enquanto vale quem criou.");
   selectedDay = new Date($("evDate").value); calCursor = new Date(selectedDay.getFullYear(), selectedDay.getMonth(), 1);
-  $("evTitle").value = ""; $("evDate").value = ""; load();
+  cancelEditEvent(); load();
 }
 
 const needFamily = () => { if (!family) { alert("Crie ou entre numa família primeiro (aba Família)."); return true; } return false; };
@@ -1456,11 +1467,18 @@ async function addTask(){
   const privado = $("taskVisibility")?.value === "privado";
   const respId = privado ? me.id : ($("taskResponsible")?.value || me.id);
   const respNome = memberName(respId) || (respId===me.id ? myDisplayName() : null);
-  let payload = {family_id:family.id, title:$("taskTitle").value.trim(),
-    category:$("taskCat").value, assignee_name:respNome,
-    due_date:$("taskDue").value || null, created_by:me.id,
-    responsible_id:respId, is_private:privado};
-  let {error} = await sb.from("family_tasks").insert(payload);
+  const editing = editingTaskId ? tasksCache.find(x=>x.id===editingTaskId) : null;
+  if (editing?.is_private && editing.created_by !== me.id) return alert("Tarefa privada só o dono edita.");
+  const respFinal = privado ? (editing?.created_by || me.id) : respId;
+  const respNomeFinal = memberName(respFinal) || (respFinal===me.id ? myDisplayName() : respNome);
+  let payload = editing ? {title:$("taskTitle").value.trim(), category:$("taskCat").value, assignee_name:respNomeFinal,
+      due_date:$("taskDue").value || null, responsible_id:respFinal, is_private:privado}
+    : {family_id:family.id, title:$("taskTitle").value.trim(),
+      category:$("taskCat").value, assignee_name:respNomeFinal,
+      due_date:$("taskDue").value || null, created_by:me.id,
+      responsible_id:respFinal, is_private:privado};
+  const saveTask = () => editing ? sb.from("family_tasks").update(payload).eq("id", editing.id) : sb.from("family_tasks").insert(payload);
+  let {error} = await saveTask();
   // Coluna nova ainda não criada: tira só o campo que falta e tenta de novo.
   for (let i=0; error && i<2; i++){
     const msg = error.message + " " + (error.code||"");
@@ -1468,12 +1486,12 @@ async function addTask(){
     else if (/responsible_id/i.test(msg) && "responsible_id" in payload) delete payload.responsible_id;
     else if (/PGRST204|42703/i.test(msg)) { delete payload.is_private; delete payload.responsible_id; }
     else break;
-    ({error} = await sb.from("family_tasks").insert(payload));
+    ({error} = await saveTask());
   }
-  if (error) return sqlHint(error);
+  if (error) return (privado && editing && editing.created_by !== me.id) ? alert("Só quem criou pode deixar esta tarefa privada (Só eu).") : sqlHint(error);
   if (privado && !("is_private" in payload)) alert("Tarefa salva, mas o Só eu só vale depois de rodar o SQL tarefas-responsavel-31dez no Supabase. Até lá a família pode ver.");
   else if (!privado && respId !== me.id && !("responsible_id" in payload)) alert("Tarefa salva com o nome do responsável, mas o vínculo só grava depois de rodar o SQL tarefas-responsavel-31dez no Supabase.");
-  $("taskTitle").value=""; load();
+  cancelEditTask(); load();
 }
 async function toggleTask(id, done){
   const {error} = await sb.from("family_tasks").update({done}).eq("id", id);
