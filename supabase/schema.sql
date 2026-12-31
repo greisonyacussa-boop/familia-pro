@@ -625,3 +625,6 @@ create policy tpl_update on public.shopping_templates for update
   with check (public.is_member(family_id) and public.is_active_family(family_id) and created_by = auth.uid());
 create policy tpl_delete on public.shopping_templates for delete
   using (public.is_member(family_id) and public.is_active_family(family_id) and created_by = auth.uid());
+
+grant select, insert, update, delete on public.shopping_templates to authenticated;
+notify pgrst, 'reload schema';
