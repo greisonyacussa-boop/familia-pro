@@ -7,6 +7,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <script src="/config.js?v=20261229-push17r2"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
 <style>
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 :root{--bg:#120b33;--card:rgba(255,255,255,.96);--ink:#191335;--mut:#6d6785;--line:#ece9f7;--vio:#7c3aed;--cyan:#06b6d4;--green:#22c55e;--red:#ef4444;--amber:#f59e0b}
@@ -99,6 +100,11 @@ button.st.on-nao_achei{background:#ef4444;color:#fff}
 .codebox{display:flex;align-items:center;justify-content:space-between;gap:10px;background:linear-gradient(135deg,#1e1b4b,#312e81);color:#fff;border-radius:18px;padding:15px}
 .codebox b{font-size:24px;letter-spacing:.18em}
 .codebox small{display:block;opacity:.8;letter-spacing:0}
+.inviteqr{background:#fff;border-radius:18px;padding:16px;margin-top:12px;text-align:center;color:var(--ink)}
+.inviteqr svg{width:min(240px,72vw);height:auto;display:block;margin:8px auto}
+.inviteqr .link{word-break:break-all;font-size:13px;color:var(--mut);margin:8px 0}
+.inviteactions{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
+.inviteactions button{min-height:54px}
 /* abas */
 .chips{display:flex;gap:7px;overflow-x:auto;padding:2px 0 10px;scrollbar-width:none}
 .chips::-webkit-scrollbar{display:none}
@@ -512,6 +518,26 @@ function showAlert(texto){
 async function copyCode(){
   try { await navigator.clipboard.writeText(family.invite_code); showAlert("Código copiado: " + family.invite_code); }
   catch { alert("Código convite: " + family.invite_code); }
+}
+function inviteUrl(){
+  return APP_URL + "?convite=" + encodeURIComponent(normalizeInvite(family?.invite_code));
+}
+async function copyInviteLink(){
+  const url = inviteUrl();
+  try { await navigator.clipboard.writeText(url); showAlert("Link de convite copiado ✅"); }
+  catch { prompt("Copie o link de convite:", url); }
+}
+function shareInviteWhatsApp(){
+  const texto = "Entra na nossa família no Família Pro 🏠\n" + inviteUrl() + "\nCódigo convite: " + normalizeInvite(family?.invite_code);
+  window.open("https://wa.me/?text=" + encodeURIComponent(texto), "_blank", "noopener");
+}
+function inviteQrSvg(url){
+  try {
+    const qr = qrcode(0, "M");
+    qr.addData(url);
+    qr.make();
+    return qr.createSvgTag({cellSize:6, margin:12, scalable:true});
+  } catch { return ""; }
 }
 
 const APP_URL = "https://familia-pro-eight.vercel.app/";
@@ -1077,9 +1103,19 @@ function renderAll(){
     $("famInfo").textContent = info; $("famInfo2").textContent = info;
     $("topSub").textContent = family.name;
     const souDono = me && family.owner_id === me.id;
+    const linkConvite = inviteUrl();
+    const qrSvg = inviteQrSvg(linkConvite);
     $("codeBox").innerHTML = `<div class="codebox"><div><small>Código convite da família</small><b>${esc(family.invite_code)}</b></div>
-      <div class="stack" style="gap:6px"><button class="sec" onclick="copyCode()">Copiar</button>
+      <div class="stack" style="gap:6px"><button class="sec" onclick="copyCode()">Copiar código</button>
       ${souDono ? `<button class="ghost" onclick="regenCode()">Trocar código</button>` : ""}</div></div>
+      <div class="inviteqr"><b>📷 Convite com QR Code</b>
+      <p class="sub" style="margin:4px 0 0">A pessoa aponta a câmera, cria a conta e entra direto na família.</p>
+      ${qrSvg || `<p class="sub">QR indisponível agora — use o link abaixo.</p>`}
+      <div class="link">${esc(linkConvite)}</div>
+      <div class="inviteactions">
+        <button class="sec" onclick="copyInviteLink()">🔗 Copiar link</button>
+        <button onclick="shareInviteWhatsApp()">💬 WhatsApp</button>
+      </div></div>
       ${!souDono ? `<button class="ghost wide" style="margin-top:10px" onclick="leaveFamily()">Sair desta família</button>` : ""}`;
     $("planBox").innerHTML = `<div class="planbox"><b>${esc(ps.label)}</b><p>${esc(ps.detalhe)}</p>
       <p style="margin:0">R$ 14,90/mês para a família toda (até 12 membros), total R$ 15,89/mês no checkout. Compre com o e-mail do dono${family.owner_email ? `: <b>${esc(family.owner_email)}</b>` : ""}.</p></div>`;
