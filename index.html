@@ -74,6 +74,9 @@ button.linklike{background:transparent;box-shadow:none;color:var(--vio);padding:
 .day.out{opacity:.32}.day.today{border-color:var(--cyan)}
 .day.sel{background:linear-gradient(135deg,#38bdf8,#7c3aed);color:#fff;box-shadow:0 8px 16px #7c3aed55}
 .dots{display:flex;gap:3px;height:7px;margin-top:2px}
+.callegend{display:flex;gap:7px;flex-wrap:wrap;margin:0 0 12px}
+.callegend .fchip{display:inline-flex;align-items:center;gap:7px}
+.callegend i{width:14px;height:14px;border-radius:50%;display:inline-block;border:2px solid #fff;box-shadow:0 0 0 1px #0002}
 .dot{width:7px;height:7px;border-radius:50%}
 /* lista */
 .resumo{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}
@@ -220,6 +223,7 @@ section.tab{display:none}section.tab.on{display:block;animation:fade .22s ease}
 
   <section class="tab" id="tab-cal">
     <div class="card">
+      <div class="callegend" id="calLegend" aria-label="Filtrar calendário por pessoa"></div>
       <div class="cal-head"><button class="ghost" onclick="moveMonth(-1)">‹</button><b id="calTitle"></b><button class="ghost" onclick="moveMonth(1)">›</button></div>
       <div class="dow"><span>Dom</span><span>Seg</span><span>Ter</span><span>Qua</span><span>Qui</span><span>Sex</span><span>Sáb</span></div>
       <div class="grid" id="calGrid"></div>
@@ -430,6 +434,7 @@ let templatesCache = [], templatesReady = null, templatesError = "";
 let docFolderSel = "Todas";
 let listaDayOffset = 0, listaShowAll = false, listaStatusFilter = "todos";
 let msgsShowAll = false;
+let calFilter = "todos";
 // Compartilhar lista por pessoa: só ativa depois da migration
 // supabase/compartilhar-lista-31dez.sql (coluna shared_with + RLS).
 // Antes disso o seletor fica desativado — privacidade só no cliente
@@ -462,6 +467,25 @@ const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const PALETTE = ["#ef4444","#f59e0b","#22c55e","#06b6d4","#3b82f6","#7c3aed","#db2777","#0d9488"];
 const colorOf = key => { let h=0; for (const c of String(key||"?")) h=(h*31+c.charCodeAt(0))>>>0; return PALETTE[h%PALETTE.length]; };
+// Cor consistente e distinta por membro (ordem estável dos ids), sem banco novo.
+const memberColor = uid => {
+  const ids = [...new Set(membersCache.map(m=>m.user_id).filter(Boolean))].sort();
+  const i = ids.indexOf(uid);
+  return i >= 0 ? PALETTE[i % PALETTE.length] : colorOf(uid);
+};
+const eventColor = e => e.created_by ? memberColor(e.created_by) : colorOf(e.title);
+const calEvents = () => calFilter === "todos" ? eventsCache : eventsCache.filter(e => e.created_by === calFilter);
+function setCalFilter(uid){ calFilter = uid; renderCalendar(); }
+function renderCalLegend(){
+  const el = $("calLegend"); if (!el) return;
+  const list = membersCache.length ? membersCache : (me ? [{user_id:me.id, display_name:myDisplayName()}] : []);
+  if (calFilter !== "todos" && !list.some(m=>m.user_id===calFilter)) calFilter = "todos";
+  el.innerHTML = `<button class="fchip ${calFilter==="todos"?"on":""}" onclick="setCalFilter('todos')">👨‍👩‍👧 Todos</button>` +
+    list.map(m => {
+      const nome = m.display_name || (m.user_id===me?.id ? myDisplayName() : "Família");
+      return `<button class="fchip ${calFilter===m.user_id?"on":""}" onclick="setCalFilter('${m.user_id}')" aria-pressed="${calFilter===m.user_id}"><i style="background:${memberColor(m.user_id)}"></i>${esc(nome)}</button>`;
+    }).join("");
+}
 const STATUS = {
   falta:     {label:"🛒 Falta",      verbo:"ainda falta"},
   comprado:  {label:"✅ Comprado",   verbo:"comprou"},
@@ -1064,31 +1088,32 @@ function renderMembers(el){
   el.innerHTML = list.map(m => {
     const nome = m.display_name || (m.user_id===me?.id ? myDisplayName() : "Família");
     const podeRemover = family && me && family.owner_id === me.id && m.user_id !== me.id && el.id === "membersFam";
-    return `<div class="member"><div class="avatar" style="background:${colorOf(m.user_id)}">${esc(nome.trim()[0]?.toUpperCase()||"?")}</div><span>${esc(nome)}</span><small>${m.role==="owner"?"admin":"membro"}</small>${podeRemover ? `<br><button class="linklike" style="color:#b91c1c;font-size:12px" onclick="removeMember('${m.user_id}','${esc(nome).replace(/'/g,"")}')">remover</button>` : ""}</div>`;
+    return `<div class="member"><div class="avatar" style="background:${memberColor(m.user_id)}">${esc(nome.trim()[0]?.toUpperCase()||"?")}</div><span>${esc(nome)}</span><small>${m.role==="owner"?"admin":"membro"}</small>${podeRemover ? `<br><button class="linklike" style="color:#b91c1c;font-size:12px" onclick="removeMember('${m.user_id}','${esc(nome).replace(/'/g,"")}')">remover</button>` : ""}</div>`;
   }).join("");
 }
 function evCard(e){
-  const d = new Date(e.starts_at), cor = colorOf(e.created_by || e.title), quem = memberName(e.created_by);
+  const d = new Date(e.starts_at), cor = eventColor(e), quem = memberName(e.created_by);
   return `<div class="ev" style="background:linear-gradient(135deg,${cor},${cor}cc)">
     <div class="hora">${d.toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit"})}</div>
     <div><b>${esc(e.title)}</b><small>${d.toLocaleDateString("pt-BR",{weekday:"short",day:"2-digit",month:"short"})}${quem?" • "+esc(quem):""}${e.notes?" • "+esc(e.notes):""}</small></div></div>`;
 }
 function renderCalendar(){
+  renderCalLegend();
   const y = calCursor.getFullYear(), mo = calCursor.getMonth();
   $("calTitle").textContent = calCursor.toLocaleDateString("pt-BR",{month:"long",year:"numeric"});
   const first = new Date(y, mo, 1), start = new Date(y, mo, 1 - first.getDay()), hoje = new Date();
   let html = "";
   for (let i=0;i<42;i++){
     const d = new Date(start); d.setDate(start.getDate()+i);
-    const evs = eventsCache.filter(e=>sameDay(new Date(e.starts_at), d));
-    const dots = evs.slice(0,4).map(e=>`<i class="dot" style="background:${sameDay(d,selectedDay)?"#fff":colorOf(e.created_by||e.title)}"></i>`).join("");
+    const evs = calEvents().filter(e=>sameDay(new Date(e.starts_at), d));
+    const dots = evs.slice(0,4).map(e=>`<i class="dot" style="background:${sameDay(d,selectedDay)?"#fff":eventColor(e)}"></i>`).join("");
     html += `<div class="day ${d.getMonth()!==mo?"out":""} ${sameDay(d,hoje)?"today":""} ${sameDay(d,selectedDay)?"sel":""}"
       onclick="pickDay(${d.getFullYear()},${d.getMonth()},${d.getDate()})">${d.getDate()}<span class="dots">${dots}</span></div>`;
   }
   $("calGrid").innerHTML = html;
   $("selTitle").textContent = "📅 " + selectedDay.toLocaleDateString("pt-BR",{weekday:"long",day:"2-digit",month:"long"});
-  const sel = eventsCache.filter(e=>sameDay(new Date(e.starts_at), selectedDay));
-  $("evSel").innerHTML = sel.map(evCard).join("") || `<div class="empty">Nenhum evento neste dia. Adicione abaixo 👇</div>`;
+  const sel = calEvents().filter(e=>sameDay(new Date(e.starts_at), selectedDay));
+  $("evSel").innerHTML = sel.map(evCard).join("") || `<div class="empty">Nenhum evento neste dia para este filtro. Adicione abaixo 👇</div>`;
   const d = new Date(selectedDay); d.setHours(9,0,0,0);
   if (!$("evDate").value) $("evDate").value = d.toISOString().slice(0,16);
 }
