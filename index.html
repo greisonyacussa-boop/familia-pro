@@ -245,6 +245,13 @@ section.tab{display:none}section.tab.on{display:block;animation:fade .22s ease}
         <button class="wide" style="min-height:58px;font-size:17px" onclick="addItem()">➕ Adicionar na lista de hoje</button>
       </div>
       <ul id="items"></ul></div>
+    <div class="card"><h3>♻️ Listas salvas</h3>
+      <p class="sub">Salve a lista do dia exibido e repita depois com 1 toque. Os itens entram na lista de hoje, com o compartilhamento escolhido acima.</p>
+      <div class="stack">
+        <input id="tplName" placeholder="Nome da lista (ex.: Mercado do mês)">
+        <button class="wide" onclick="saveTemplate()">💾 Salvar lista atual</button>
+      </div>
+      <div id="templates" style="margin-top:10px"></div></div>
     <div class="card"><h3>💬 Mensagens e alertas</h3>
       <p class="sub" id="msgsSub">Mostrando só as mensagens de hoje. As antigas ficam no histórico.</p>
       <div class="daynav">
@@ -413,6 +420,7 @@ const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON, {auth:{flowType:"i
 let family = null, me = null, channel = null, channel2 = null;
 let itemsCache = [], eventsCache = [], membersCache = [], msgsCache = [];
 let docsCache = [], locCache = [], expCache = [], tasksCache = [], mealsCache = [];
+let templatesCache = [], templatesReady = null;
 let docFolderSel = "Todas";
 let listaDayOffset = 0, listaShowAll = false, listaStatusFilter = "todos";
 let msgsShowAll = false;
@@ -1021,6 +1029,8 @@ async function load(){
   ]);
   docsCache = extra[0].data || []; locCache = extra[1].data || []; expCache = extra[2].data || [];
   tasksCache = extra[3].data || []; mealsCache = extra[4].data || [];
+  const tpl = await sb.from("shopping_templates").select("*").eq("family_id", family.id).eq("created_by", me.id).order("created_at",{ascending:false});
+  templatesReady = !tpl.error; templatesCache = tpl.data || [];
   renderAll();
 }
 function renderMembers(el){
@@ -1143,15 +1153,79 @@ function renderAll(){
   $("items").innerHTML = visiveis.length
     ? cats.map(c => `<li class="cathead">${esc(c)} (${visiveis.filter(i => (i.category || "Outros") === c).length})</li>` + visiveis.filter(i => (i.category || "Outros") === c).map(itemHtml).join("")).join("")
     : `<li class="empty">${listaShowAll ? "Nenhum item ainda. Adicione o primeiro ☝️" : listaDayOffset === 0 ? "Nada na lista de hoje ainda. Adicione o primeiro item acima ☝️" : "Nenhum item neste dia."}</li>`;
+  renderTemplates();
   renderCalendar();
   renderExtras();
+}
+
+function currentSharedWith(){
+  return !shareReady || shareMode === "todos" ? null
+    : shareMode === "so-eu" ? [me.id] : [me.id, ...shareSel];
+}
+function renderTemplates(){
+  const el = $("templates"); if (!el) return;
+  if (templatesReady === false){
+    el.innerHTML = `<p class="sub">♻️ Listas salvas: falta rodar o SQL <b>lista-reutilizavel-31dez</b> no Supabase. O resto do app segue normal.</p>`;
+    return;
+  }
+  el.innerHTML = templatesCache.length ? templatesCache.map(t => {
+    const n = Array.isArray(t.items) ? t.items.length : 0;
+    return `<div class="msg"><div><b>${esc(t.name)}</b> <span class="meta">${n} ${n===1?"item":"itens"}</span></div>
+      <div class="quick" style="margin-top:8px">
+        <button class="sec" onclick="useTemplate('${t.id}')">♻️ Usar hoje</button>
+        <button class="ghost" onclick="deleteTemplate('${t.id}')">Excluir</button>
+      </div></div>`;
+  }).join("") : `<div class="empty">Nenhuma lista salva ainda. Monte a lista de hoje e toque em Salvar lista atual ☝️</div>`;
+}
+async function saveTemplate(){
+  if (!family) return alert("Crie ou entre numa família primeiro (aba Família).");
+  if (templatesReady === false) return alert("Falta rodar o SQL lista-reutilizavel-31dez no Supabase para ativar as listas salvas.");
+  const fonte = listaShowAll ? itemsOfDay(new Date()) : itemsOfDay(listaDay());
+  const vistos = new Set(), itens = [];
+  for (const i of fonte){
+    const chave = (i.name||"").trim().toLowerCase();
+    if (!chave || vistos.has(chave)) continue;
+    vistos.add(chave);
+    itens.push({name:i.name.trim(), qty:i.qty||"", category:i.category||"Outros"});
+  }
+  if (!itens.length) return alert("A lista exibida está vazia. Adicione itens antes de salvar.");
+  const nome = $("tplName").value.trim() || ("Mercado " + new Date().toLocaleDateString("pt-BR"));
+  const {error} = await sb.from("shopping_templates").insert({family_id:family.id, name:nome.slice(0,80), items:itens, created_by:me.id});
+  if (error) return alert(error.message);
+  $("tplName").value = ""; await load();
+  alert(`Lista "${nome}" salva com ${itens.length} ${itens.length===1?"item":"itens"} ✅`);
+}
+async function useTemplate(id){
+  const t = templatesCache.find(x => x.id === id);
+  if (!t || !Array.isArray(t.items) || !t.items.length) return;
+  const jaHoje = new Set(itemsOfDay(new Date()).map(i => (i.name||"").trim().toLowerCase()));
+  const novos = t.items.filter(i => i.name && !jaHoje.has(i.name.trim().toLowerCase()));
+  if (!novos.length) return alert("Todos os itens dessa lista já estão na lista de hoje.");
+  const shared_with = currentSharedWith();
+  const rows = novos.map(i => {
+    const r = {family_id:family.id, name:i.name.trim(), qty:i.qty||"", category:i.category||"Outros", status:"falta", created_by:me.id};
+    if (shareReady) r.shared_with = shared_with;
+    return r;
+  });
+  let {error} = await sb.from("shopping_items").insert(rows);
+  if (error) ({error} = await sb.from("shopping_items").insert(rows.map(({category, ...r}) => r)));
+  if (error) return alert(error.message);
+  listaShowAll = false; listaDayOffset = 0; listaStatusFilter = "todos";
+  await load();
+  const pulados = t.items.length - novos.length;
+  alert(`${novos.length} ${novos.length===1?"item adicionado":"itens adicionados"} na lista de hoje ✅${pulados ? ` (${pulados} já estava${pulados===1?"":"m"} lá)` : ""}`);
+}
+async function deleteTemplate(id){
+  const t = templatesCache.find(x => x.id === id);
+  if (!t || !confirm(`Excluir a lista salva "${t.name}"? Os itens já lançados não são apagados.`)) return;
+  const {error} = await sb.from("shopping_templates").delete().eq("id", id).eq("created_by", me.id);
+  if (error) return alert(error.message);
+  await load();
 }
 async function addItem(){
   if (!family) return alert("Crie ou entre numa família primeiro (aba Família).");
   if (!$("item").value.trim()) return;
-  const shared_with = !shareReady || shareMode === "todos" ? null
-    : shareMode === "so-eu" ? [me.id]
-    : [me.id, ...shareSel];
+  const shared_with = currentSharedWith();
   const base = {family_id:family.id, name:$("item").value.trim(), qty:$("qty").value, status:"falta", created_by:me.id};
   if (shareReady) base.shared_with = shared_with;
   let {error} = await sb.from("shopping_items").insert({...base, category:$("itemCat").value});
