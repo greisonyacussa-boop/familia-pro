@@ -49,7 +49,7 @@ button.linklike{background:transparent;box-shadow:none;color:var(--vio);padding:
 /* hoje */
 .stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
 .stat{border-radius:18px;padding:14px 10px;text-align:center;color:#fff;border:0;width:100%;cursor:pointer;min-height:84px;box-shadow:none}
-.quickacts{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.quickacts{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
 .quickacts button{min-height:76px;font-size:15px;display:grid;place-items:center;gap:2px;padding:12px 4px}
 .quickacts .ic{font-size:28px;line-height:1}
 .daynav{display:flex;align-items:center;gap:8px;margin:10px 0}
@@ -201,6 +201,7 @@ section.tab{display:none}section.tab.on{display:block;animation:fade .22s ease}
       <div class="quickacts">
         <button onclick="quickAddItem()"><span class="ic">🛒</span>Adicionar item</button>
         <button class="sec" onclick="quickEvent()"><span class="ic">📅</span>Novo evento</button>
+        <button class="sec" onclick="quickTask()"><span class="ic">✅</span>Nova tarefa</button>
         <button class="sec" onclick="quickAlerts()"><span class="ic">🔔</span>Alertas</button>
       </div></div>
     <div class="card"><h3>🛒 Compras de hoje</h3><p class="sub">Atualiza na hora para todo mundo.</p>
@@ -464,6 +465,7 @@ function toggleListaAll(){ listaShowAll = !listaShowAll; renderAll(); }
 function setListaFilter(f){ listaStatusFilter = f; renderAll(); }
 function quickAddItem(){ listaShowAll = false; listaDayOffset = 0; goTab("lista"); setTimeout(() => $("item").focus(), 350); }
 function quickEvent(){ goTab("cal"); setTimeout(() => $("evTitle").focus(), 350); }
+function quickTask(){ if(editingTaskId) cancelEditTask(); goMais("tarefas"); setTimeout(() => { $("taskFormCard").scrollIntoView({behavior:"smooth"}); $("taskTitle").focus(); }, 350); }
 function quickAlerts(){ $("alertasCard").scrollIntoView({behavior:"smooth"}); }
 let calCursor = new Date(); calCursor.setDate(1);
 let selectedDay = new Date();
